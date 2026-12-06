@@ -87,6 +87,8 @@ public class MainActivity extends Activity {
             p.setColor(0xff80cbc4);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);c.drawCircle(x,y,r,p);p.setStyle(Paint.Style.FILL);c.drawCircle(x,y,3,p);
         }
         @Override public boolean onTouchEvent(android.view.MotionEvent e){
+            if(e.getAction()==MotionEvent.ACTION_DOWN)getParent().requestDisallowInterceptTouchEvent(true);
+            if(e.getAction()==MotionEvent.ACTION_UP||e.getAction()==MotionEvent.ACTION_CANCEL)getParent().requestDisallowInterceptTouchEvent(false);
             if(e.getAction()==MotionEvent.ACTION_DOWN||e.getAction()==MotionEvent.ACTION_MOVE||e.getAction()==MotionEvent.ACTION_UP){
                 if(frame.width()>0&&frame.height()>0){
                     float x=Math.max(.15f,Math.min(.85f,(e.getX()-frame.left)/frame.width()));
