@@ -14,6 +14,7 @@ public class MainActivity extends Activity {
     private LinearLayout root;
     private TextView status, log;
     private Preview preview;
+    private AppUpdater updater;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable refresh = new Runnable() {
         public void run() {
@@ -29,8 +30,13 @@ public class MainActivity extends Activity {
         root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
         int p = (int)(16 * getResources().getDisplayMetrics().density);
         root.setPadding(p,p,p,p); scroll.addView(root); setContentView(scroll);
-        TextView title = label("MotoAoD 0.1.0 · TEST"); title.setTextSize(25);
+        TextView title = label("MotoAoD "+BuildConfig.VERSION_NAME+" · TEST"); title.setTextSize(25);
         label("Bez roota. Nakładka nie zastępuje systemowego uwierzytelniania. Drugi Power zatrzymuje próbę; limit czasu odsłania Keyguard.");
+        updater = new AppUpdater(this);
+        Switch auto = new Switch(this); auto.setText("Sprawdzaj aktualizacje przy uruchomieniu"); auto.setChecked(prefs.getBoolean("autoUpdate",true)); root.addView(auto);
+        auto.setOnCheckedChangeListener((v,c)->prefs.edit().putBoolean("autoUpdate",c).apply());
+        button("Sprawdź aktualizację", () -> updater.check(true));
+        button("Zainstaluj pobraną aktualizację", () -> updater.installPending());
         status = label("");
         button("Ustawienia dostępności", () -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
         button("Informacje o aplikacji (ustawienia ograniczone)", () -> startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:"+getPackageName()))));
@@ -61,6 +67,7 @@ public class MainActivity extends Activity {
         });
         button("Wyczyść log", () -> {AodService.clearLog(this);log.setText("");});
         log=label(""); log.setTextSize(11); log.setTypeface(Typeface.MONOSPACE);
+        if(prefs.getBoolean("autoUpdate",true))updater.check(false);
     }
     private TextView label(String s){TextView v=new TextView(this);v.setText(s);v.setPadding(0,8,0,8);root.addView(v);return v;}
     private void button(String s,Runnable r){Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setOnClickListener(v->r.run());root.addView(b);}
@@ -73,6 +80,7 @@ public class MainActivity extends Activity {
         });
     }
     @Override protected void onResume(){super.onResume();handler.removeCallbacks(refresh);handler.post(refresh);}
+    @Override protected void onDestroy(){if(updater!=null)updater.close();super.onDestroy();}
     @Override protected void onPause(){handler.removeCallbacks(refresh);super.onPause();}
     private class Preview extends View {
         Paint p=new Paint(3); RectF frame=new RectF();

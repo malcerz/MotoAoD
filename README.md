@@ -1,6 +1,6 @@
-# MotoAoD 0.1.0 — experimental test
+# MotoAoD 0.1.1 — experimental test
 
-Motorola Edge 50 Ultra / Android 17. No root. Does not replace or bypass Keyguard, read biometric data, or implement hardware DOZE. It is an AccessibilityService overlay over the native lock screen. No internet permission, no collection of accessibility window content, no boot autostart.
+Motorola Edge 50 Ultra / Android 17. No root. Does not replace or bypass Keyguard, read biometric data, or implement hardware DOZE. It is an AccessibilityService overlay over the native lock screen. Internet access only for GitHub updates; no collection of accessibility window content, no boot autostart.
 
 ## Installation and test
 1. Download MotoAoD-0.1.0-test.apk from Releases (or the Actions artifact).
@@ -14,3 +14,6 @@ Wake disabled: press Power to lock, then again to wake within 10 seconds. Wake e
 Battery values are raw whole-device signed microamps (negative normally means discharge), voltage mV, percentage. Current may be unsupported (Integer.MIN_VALUE). Compare identical conditions with stock lock screen; do not treat samples as isolated AoD power.
 
 No Shizuku, notifications, proximity sensor, auto-update or hardware refresh-rate control in 0.1.0. Debug signed APK: test only; future CI keys may differ and require uninstall.
+
+## Updates
+On launch (optional) or by manual button, check public GitHub Releases. Download only after confirmation, verify the manifest SHA-256, package, increasing versionCode and identical signing certificate, then open the Android system installer. First installation from MotoAoD may require Allow installation from this source. After granting permission, use the install-pending button. A new release requires a versionCode and versionName bump. CI refuses publication without all four signing secrets. Signed debug APK is available in Actions artifacts only.

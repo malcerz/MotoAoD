@@ -96,7 +96,7 @@ public class AodService extends AccessibilityService {
                 record("wake requested "+state());
             }catch(RuntimeException e){record("wake failed "+e);}
         }
-        h.postDelayed(showAttempt,250);
+        h.postDelayed(this.showAttempt,250);
     };
     private final Runnable showAttempt=()->{
         if(!pending||active)return;
