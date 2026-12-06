@@ -1,4 +1,4 @@
-# MotoAoD 0.2.1 — Shizuku / test
+# MotoAoD 0.2.2 — Shizuku / test
 Experimental Motorola Edge 50 Ultra Android 17, no root, no AccessibilityService. Original 0.1.1 remains in git history. No changes to lock-screen authentication, Play Protect or untrusted-touch protections.
 
 ## Test 1: native AoD
@@ -14,3 +14,6 @@ CI signs Release and Debug with the developer key and verifies signatures. Relea
 
 ## Test 3: Activity
 Restore previous native AoD settings first. Launch Test Activity from the app. Press Power, then manually wake with Power within 10 seconds. Observe the actual clock and whether the native fingerprint reader is available. Tap the clock to exit, or press Power again. Two-minute test, no background launch, no dismissal of Keyguard, no screen wake loop. This is not hardware DOZE. Expanded Shizuku diagnostics are read-only; resource lookup failures are expected on some ROMs. Use delayed diagnostics with the screen locked, then copy the result after unlocking.
+
+## Activity D1 / D2 / D3
+D1 exposes native keyguard after a tap of the calibrated marker. D2 calls the public KeyguardManager.requestDismissKeyguard API and requires Android's normal device authentication. D3 opens the Android BiometricPrompt to test app-level biometrics, not device unlock. A successful D3 authentication never grants device access or programmatically dismisses keyguard. Tap clock to exit any test. Automatic wake is a single best-effort public wake-lock request after first Power; second screen-off ends the test. If automatic wake fails, manually press Power again. Brightness and refresh are per-window requests only, no global settings modified. Energy samples every 5 s while the test Activity is focused, display interactive and keyguard locked; averages are time-weighted across valid discharging intervals, not isolated display power. Keep each run bounded and compare with baseline. No guaranteed one-touch unlock or hardware DOZE.

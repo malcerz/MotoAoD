@@ -40,8 +40,19 @@ public class MainActivity extends Activity {
         button("Zainstaluj pobraną aktualizację", () -> updater.installPending());
         status = label("");
         nativePanel = new NativePanel(this,root);
-        label("TEST 3: Activity nad Keyguard. Najpierw przywróć ustawienia natywnego AoD. Uruchom test, naciśnij Power, potem ponownie Power w ciągu 10 s. Sprawdź zegar i czytnik. Dotknięcie zegara zamyka ekran testowy; nie odblokowuje telefonu.");
-        button("Uruchom test Activity", () -> {
+        label("TEST 3: Activity nad Keyguard. Wybierz metodę, uruchom test i naciśnij Power. Jeśli automatyczne wybudzenie nie zadziała, naciśnij Power ponownie. Zegar zawsze pozwala zakończyć test.");
+        RadioGroup methods=new RadioGroup(this);
+        String[] auth={"D1 – odsłoń systemowy ekran blokady","D2 – systemowe requestDismissKeyguard","D3 – systemowy BiometricPrompt (test aplikacji)"};
+        for(int i=0;i<auth.length;i++){RadioButton b=new RadioButton(this);b.setId(200+i);b.setText(auth[i]);methods.addView(b);}
+        methods.check(200+prefs.getInt("activityAuth",0));root.addView(methods);
+        methods.setOnCheckedChangeListener((g,id)->prefs.edit().putInt("activityAuth",id-200).apply());
+        Switch autoWake=new Switch(this);autoWake.setText("Activity: automatyczna próba wybudzenia (jedna)");autoWake.setChecked(prefs.getBoolean("activityWake",true));root.addView(autoWake);
+        autoWake.setOnCheckedChangeListener((v,c)->prefs.edit().putBoolean("activityWake",c).apply());
+        Switch lowHz=new Switch(this);lowHz.setText("Activity: żądaj najniższego odświeżania");lowHz.setChecked(prefs.getBoolean("activityLowHz",true));root.addView(lowHz);
+        lowHz.setOnCheckedChangeListener((v,c)->prefs.edit().putBoolean("activityLowHz",c).apply());
+        slider("Activity: jasność (%)","activityBrightness",1,25,3);
+        slider("Activity: limit czasu (s)","activitySeconds",30,600,120);
+        button("Uruchom test Activity D1 / D2 / D3", () -> {
             if(AodService.instance!=null)AodService.instance.stopTest("activity test");
             startActivity(new Intent(this,LockTestActivity.class));
         });
