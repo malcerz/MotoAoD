@@ -11,7 +11,7 @@ public final class NativeAodService extends INativeAod.Stub {
             ByteArrayOutputStream out=new ByteArrayOutputStream();
             try(InputStream in=p.getInputStream()){
                 byte[] b=new byte[4096];int n;
-                while((n=in.read(b))!=-1){if(out.size()+n>1000000)throw new IOException("Output too large");out.write(b,0,n);}
+                while((n=in.read(b))!=-1){if(out.size()+n>8000000)throw new IOException("Output too large");out.write(b,0,n);}
             }
             if(!p.waitFor(10,TimeUnit.SECONDS))throw new IOException("Command timeout");
             String s=out.toString("UTF-8").trim();
@@ -39,15 +39,33 @@ public final class NativeAodService extends INativeAod.Stub {
         }catch(Exception e){return "ERROR: "+e;}
     }
     private static boolean valid(String v){return "0".equals(v)||"1".equals(v)||"null".equals(v);}
-    public String displayDiagnostics(){
+    private void diagnostic(StringBuilder out,String title,String[] command,String filter){
+        out.append("\n=== ").append(title).append(" ===\n");
         try{
-            StringBuilder s=new StringBuilder(snapshot()).append("\n");
-            for(String l:cmd("dumpsys","display").split("\n")){
-                String t=l.trim();
-                if(t.startsWith("mScreenState=")||t.startsWith("mDisplayState=")||t.startsWith("mReportedScreenStateToPolicy=")||t.startsWith("mDozeState=")||t.startsWith("mDozeScreenState=")||t.startsWith("mGlobalDisplayState="))s.append(t).append("\n");
+            String data=cmd(command);
+            int count=0;
+            for(String l:data.split("\n")){
+                if(filter==null||l.toLowerCase(java.util.Locale.ROOT).matches(filter)){
+                    out.append(l.trim()).append("\n");if(++count>=100)break;
+                }
             }
-            return s.toString();
-        }catch(Exception e){return "ERROR: "+e;}
+            if(count==0)out.append("(no matching lines)\n");
+        }catch(Exception e){out.append("ERROR: ").append(e).append("\n");}
+    }
+    public String displayDiagnostics(){
+        StringBuilder s=new StringBuilder(readSettings());
+        for(String target:new String[]{"android","com.android.systemui"}){
+            for(String name:new String[]{"config_dozeAlwaysOnDisplayAvailable","config_dozeAlwaysOnEnabled","config_dozeAfterScreenOff"}){
+                diagnostic(s,target+" / "+name,new String[]{"cmd","overlay","lookup","--user","current",target,target+":bool/"+name},null);
+            }
+            diagnostic(s,target+" / component string",new String[]{"cmd","overlay","lookup","--user","current",target,target+":string/config_dozeComponent"},null);
+        }
+        diagnostic(s,"RRO",new String[]{"cmd","overlay","list","--user","current"},".*(doze|ambient|aod|motorola|systemui|framework).*");
+        diagnostic(s,"Dreams",new String[]{"dumpsys","dreams"},".*(doze|ambient|dreaming|dreamcomponent|canstartdream).*");
+        diagnostic(s,"Power",new String[]{"dumpsys","power"},".*(wakefulness|doze|ambient|displaypower|battery saver|lowpower).*");
+        diagnostic(s,"Display",new String[]{"dumpsys","display"},".*(mscreenstate|mdisplaystate|mreportedscreenstate|mdozestate|mdozescreenstate|mglobaldisplaystate|state=doze|state=off|state=on).*");
+        diagnostic(s,"SystemUI",new String[]{"dumpsys","activity","service","com.android.systemui/.SystemUIService"},".*(alwayson|always_on|aod|doze|ambient).*");
+        return s.toString();
     }
     public void destroy(){System.exit(0);}
 }

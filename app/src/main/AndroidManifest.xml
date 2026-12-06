@@ -13,6 +13,7 @@
         <activity android:name=".MainActivity" android:exported="true" android:screenOrientation="portrait">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity>
+        <activity android:name=".LockTestActivity" android:exported="false" android:screenOrientation="portrait" android:showWhenLocked="true" android:excludeFromRecents="true"/>
         <service android:name=".AodService" android:exported="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-initiated short lock screen overlay test with visible stop notification"/>
         </service>

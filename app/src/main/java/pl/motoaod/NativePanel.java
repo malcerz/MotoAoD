@@ -29,7 +29,8 @@ final class NativePanel {
         label("TEST 1: natywne AoD / Shizuku");
         status=label("Shizuku: sprawdzanie");output=label("");
         button("Połącz z Shizuku / zezwól",this::connect);
-        button("Odczytaj ustawienia i diagnostykę",()->run("read"));
+        button("Odczytaj rozszerzoną diagnostykę",()->run("read"));
+        button("Diagnostyka za 8 s – zablokuj ekran",()->run("delayed"));
         button("Włącz eksperymentalnie natywne AoD",()->confirm(true));
         button("Przywróć ustawienia sprzed testu",()->confirm(false));
         button("Kopiuj wynik Shizuku",()->((android.content.ClipboardManager)a.getSystemService(Context.CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("MotoAoD native",output.getText())));
@@ -64,11 +65,16 @@ final class NativePanel {
     private void run(String op){
         final INativeAod r=remote;
         if(r==null){output.setText("Najpierw połącz Shizuku.");return;}
-        if(busy)return;busy=true;output.setText("Wykonywanie testu…");
+        if(busy)return;busy=true;output.setText("delayed".equals(op)?"Zablokuj ekran teraz. Po odczekaniu co najmniej 30 s odblokuj i skopiuj wynik.":"Wykonywanie testu…");
         worker.execute(()->{
             String s;
             try{
                 if("read".equals(op))s=r.displayDiagnostics();
+                else if("delayed".equals(op)){
+                    PowerManager.WakeLock lock=a.getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"MotoAoD:Diagnostics");
+                    lock.acquire(90000);
+                    try{Thread.sleep(8000);s=r.displayDiagnostics();}finally{if(lock.isHeld())lock.release();}
+                }
                 else if("enable".equals(op)){
                     String before=r.readSettings();
                     JSONObject j=new JSONObject(before);

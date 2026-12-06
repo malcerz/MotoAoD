@@ -40,6 +40,11 @@ public class MainActivity extends Activity {
         button("Zainstaluj pobraną aktualizację", () -> updater.installPending());
         status = label("");
         nativePanel = new NativePanel(this,root);
+        label("TEST 3: Activity nad Keyguard. Najpierw przywróć ustawienia natywnego AoD. Uruchom test, naciśnij Power, potem ponownie Power w ciągu 10 s. Sprawdź zegar i czytnik. Dotknięcie zegara zamyka ekran testowy; nie odblokowuje telefonu.");
+        button("Uruchom test Activity", () -> {
+            if(AodService.instance!=null)AodService.instance.stopTest("activity test");
+            startActivity(new Intent(this,LockTestActivity.class));
+        });
         label("TEST 2: zwykła nakładka. Android może ukryć ją pod Keyguard. Nie zastępuje czytnika ani nie zmienia zabezpieczeń dotyku.");
         button("Zezwól na wyświetlanie nad aplikacjami", () -> startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:"+getPackageName()))));
         RadioGroup group = new RadioGroup(this);

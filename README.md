@@ -1,4 +1,4 @@
-# MotoAoD 0.2.0 — Shizuku / test
+# MotoAoD 0.2.1 — Shizuku / test
 Experimental Motorola Edge 50 Ultra Android 17, no root, no AccessibilityService. Original 0.1.1 remains in git history. No changes to lock-screen authentication, Play Protect or untrusted-touch protections.
 
 ## Test 1: native AoD
@@ -11,3 +11,6 @@ Copy diagnostics from both tests. Do not assume actual display DOZE or single-to
 ## Updates
 On launch or manually, checks signed GitHub releases. User confirms download and installation. SHA-256, package, increasing version code and installed signer are verified. Play Protect remains enabled. If installation is blocked, report the exact error; do not bypass protections.
 CI signs Release and Debug with the developer key and verifies signatures. Release and update.json in Releases; Debug in Actions artifacts. Both use the same application ID.
+
+## Test 3: Activity
+Restore previous native AoD settings first. Launch Test Activity from the app. Press Power, then manually wake with Power within 10 seconds. Observe the actual clock and whether the native fingerprint reader is available. Tap the clock to exit, or press Power again. Two-minute test, no background launch, no dismissal of Keyguard, no screen wake loop. This is not hardware DOZE. Expanded Shizuku diagnostics are read-only; resource lookup failures are expected on some ROMs. Use delayed diagnostics with the screen locked, then copy the result after unlocking.
