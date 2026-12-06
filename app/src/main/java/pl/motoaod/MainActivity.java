@@ -43,7 +43,7 @@ public class MainActivity extends Activity {
         label("TEST 3: Activity nad Keyguard. Wybierz metodę, uruchom test i naciśnij Power. Jeśli automatyczne wybudzenie nie zadziała, naciśnij Power ponownie. Zegar zawsze pozwala zakończyć test.");
         RadioGroup methods=new RadioGroup(this);
         String[] auth={"D1 – odsłoń systemowy ekran blokady","D2 – systemowe requestDismissKeyguard","D3 – systemowy BiometricPrompt (test aplikacji)"};
-        for(int i=0;i<auth.length;i++){RadioButton b=new RadioButton(this);b.setId(200+i);b.setText(auth[i]);methods.addView(b);}
+        for(int i=0;i<auth.length;i++){RadioButton option=new RadioButton(this);option.setId(200+i);option.setText(auth[i]);methods.addView(option);}
         methods.check(200+prefs.getInt("activityAuth",0));root.addView(methods);
         methods.setOnCheckedChangeListener((g,id)->prefs.edit().putInt("activityAuth",id-200).apply());
         Switch autoWake=new Switch(this);autoWake.setText("Activity: automatyczna próba wybudzenia (jedna)");autoWake.setChecked(prefs.getBoolean("activityWake",true));root.addView(autoWake);
