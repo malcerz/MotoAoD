@@ -19,7 +19,7 @@ public class AodService extends AccessibilityService {
     private KeyguardManager km;
     private BatteryManager bm;
     private SharedPreferences prefs;
-    private PowerManager.WakeLock wakeLock, keepLock;
+    private PowerManager.WakeLock wakeLock, keepLock, pendingCpu;
     private final ArrayList<ClockView> windows = new ArrayList<>();
     private boolean armed, active, pending, registered;
     private long deadline, armDeadline, lastSample, lastMinute;
@@ -38,13 +38,22 @@ public class AodService extends AccessibilityService {
             getSharedPreferences(LOG,0).edit().putString("text",next).apply();
         }
     }
+    private static String displayState(int state) {
+        switch(state) {
+            case Display.STATE_OFF: return "OFF";
+            case Display.STATE_ON: return "ON";
+            case Display.STATE_DOZE: return "DOZE";
+            case Display.STATE_DOZE_SUSPEND: return "DOZE_SUSPEND";
+            default: return Integer.toString(state);
+        }
+    }
     private String state(){
         Display d=((DisplayManager)getSystemService(DISPLAY_SERVICE)).getDisplay(Display.DEFAULT_DISPLAY);
         int current=bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW);
         int avg=bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_AVERAGE);
         Intent battery=registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
         int mv=battery==null?-1:battery.getIntExtra(BatteryManager.EXTRA_VOLTAGE,-1);
-        return "interactive="+pm.isInteractive()+" keyguard="+km.isKeyguardLocked()+" display="+(d==null?"?":Display.stateToString(d.getState()))+" refresh="+(d==null?0:d.getRefreshRate())+"Hz current_uA="+current+" avg_uA="+avg+" voltage_mV="+mv+" battery="+bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)+"%";
+        return "interactive="+pm.isInteractive()+" keyguard="+km.isKeyguardLocked()+" display="+(d==null?"?":displayState(d.getState()))+" refresh="+(d==null?0:d.getRefreshRate())+"Hz current_uA="+current+" avg_uA="+avg+" voltage_mV="+mv+" battery="+bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)+"%";
     }
     @Override protected void onServiceConnected(){
         super.onServiceConnected();instance=this;
@@ -68,7 +77,13 @@ public class AodService extends AccessibilityService {
                 if(active||pending){stopTest("second Power / screen off");return;}
                 if(!armed||SystemClock.elapsedRealtime()>armDeadline){armed=false;return;}
                 armed=false;pending=true;deadline=SystemClock.elapsedRealtime()+10000;
-                if(prefs.getBoolean("wake",true))h.postDelayed(wakeAttempt,500);
+                if(prefs.getBoolean("wake",true)){
+                    try {
+                        pendingCpu=pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"MotoAoD:Pending");
+                        pendingCpu.setReferenceCounted(false);pendingCpu.acquire(12000);
+                    }catch(RuntimeException e){record("pending cpu lock failed "+e);}
+                    h.postDelayed(wakeAttempt,500);
+                }
             } else if(Intent.ACTION_SCREEN_ON.equals(a)&&pending){h.postDelayed(showAttempt,150);}
         }
     };
@@ -142,7 +157,7 @@ public class AodService extends AccessibilityService {
             h.postDelayed(this,active||pending?250:1000);
         }
     };
-    private void releaseWake(){if(wakeLock!=null){if(wakeLock.isHeld())wakeLock.release();wakeLock=null;}}
+    private void releaseWake(){if(pendingCpu!=null){if(pendingCpu.isHeld())pendingCpu.release();pendingCpu=null;}if(wakeLock!=null){if(wakeLock.isHeld())wakeLock.release();wakeLock=null;}}
     public void stopTest(String reason){
         boolean was=active||armed||pending||!windows.isEmpty();
         armed=false;active=false;pending=false;h.removeCallbacks(wakeAttempt);h.removeCallbacks(showAttempt);
