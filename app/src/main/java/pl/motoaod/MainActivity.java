@@ -1,0 +1,101 @@
+package pl.motoaod;
+
+import android.app.*;
+import android.content.*;
+import android.graphics.*;
+import android.os.*;
+import android.provider.Settings;
+import android.view.*;
+import android.widget.*;
+import java.util.Locale;
+
+public class MainActivity extends Activity {
+    private android.content.SharedPreferences prefs;
+    private LinearLayout root;
+    private TextView status, log;
+    private Preview preview;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Runnable refresh = new Runnable() {
+        public void run() {
+            if (status != null) status.setText(AodService.instance != null ? "Usługa: aktywna" : "Usługa: wyłączona");
+            if (log != null) log.setText(AodService.readLog(MainActivity.this));
+            handler.postDelayed(this, 2000);
+        }
+    };
+    @Override public void onCreate(Bundle b) {
+        super.onCreate(b);
+        prefs = getSharedPreferences("aod", MODE_PRIVATE);
+        ScrollView scroll = new ScrollView(this);
+        root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
+        int p = (int)(16 * getResources().getDisplayMetrics().density);
+        root.setPadding(p,p,p,p); scroll.addView(root); setContentView(scroll);
+        TextView title = label("MotoAoD 0.1.0 · TEST"); title.setTextSize(25);
+        label("Bez roota. Nakładka nie zastępuje systemowego uwierzytelniania. Drugi Power zatrzymuje próbę; limit czasu odsłania Keyguard.");
+        status = label("");
+        button("Ustawienia dostępności", () -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+        button("Informacje o aplikacji (ustawienia ograniczone)", () -> startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:"+getPackageName()))));
+        RadioGroup group = new RadioGroup(this);
+        String[] names = {"A · okrągłe wycięcie", "B · cztery okna", "C · bez wycięcia"};
+        for (int i=0;i<3;i++) {
+            RadioButton r = new RadioButton(this); r.setId(100+i); r.setText(names[i]); group.addView(r);
+        }
+        group.check(100+prefs.getInt("mode",0)); root.addView(group);
+        group.setOnCheckedChangeListener((g,id)-> {prefs.edit().putInt("mode",id-100).apply(); if(preview!=null)preview.invalidate();});
+        label("Kalibracja: przeciągnij kółko na przybliżoną pozycję czytnika. Podgląd zachowuje proporcje ekranu.");
+        preview = new Preview(); root.addView(preview,new LinearLayout.LayoutParams(-1,(int)(280*getResources().getDisplayMetrics().density)));
+        slider("Promień wycięcia (% szerokości ekranu)", "radius", 4, 18, 8);
+        slider("Żądana jasność okna (%)", "brightness", 1, 25, 3);
+        slider("Limit czasu (sekundy)", "seconds", 30, 600, 120);
+        Switch wake = new Switch(this); wake.setText("Próba wybudzenia po Power"); wake.setChecked(prefs.getBoolean("wake",true)); root.addView(wake);
+        wake.setOnCheckedChangeListener((v,c)->prefs.edit().putBoolean("wake",c).apply());
+        Switch keep = new Switch(this); keep.setText("Dodatkowy SCREEN_DIM_WAKE_LOCK"); keep.setChecked(prefs.getBoolean("keep",true)); root.addView(keep);
+        keep.setOnCheckedChangeListener((v,c)->prefs.edit().putBoolean("keep",c).apply());
+        button("Uzbrój jeden test → naciśnij Power", () -> {
+            if(AodService.instance == null) {Toast.makeText(this,"Włącz usługę dostępności",Toast.LENGTH_LONG).show();return;}
+            AodService.instance.arm(); Toast.makeText(this,"Naciśnij Power w ciągu 30 sekund",Toast.LENGTH_LONG).show();
+        });
+        button("Przerwij / usuń AoD", () -> {if(AodService.instance!=null)AodService.instance.stopTest("user stop");});
+        button("Kopiuj log", () -> {
+            ((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("MotoAoD",AodService.readLog(this)));
+            Toast.makeText(this,"Skopiowano log",Toast.LENGTH_SHORT).show();
+        });
+        button("Wyczyść log", () -> {AodService.clearLog(this);log.setText("");});
+        log=label(""); log.setTextSize(11); log.setTypeface(Typeface.MONOSPACE);
+    }
+    private TextView label(String s){TextView v=new TextView(this);v.setText(s);v.setPadding(0,8,0,8);root.addView(v);return v;}
+    private void button(String s,Runnable r){Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setOnClickListener(v->r.run());root.addView(b);}
+    private void slider(String title,String key,int min,int max,int def){
+        TextView v=label(title+": "+prefs.getInt(key,def)); SeekBar b=new SeekBar(this);
+        b.setMax(max-min);b.setProgress(prefs.getInt(key,def)-min);root.addView(b);
+        b.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            public void onProgressChanged(SeekBar s,int n,boolean user){v.setText(title+": "+(n+min));if(user){prefs.edit().putInt(key,n+min).apply();if(preview!=null)preview.invalidate();}}
+            public void onStartTrackingTouch(SeekBar s){} public void onStopTrackingTouch(SeekBar s){}
+        });
+    }
+    @Override protected void onResume(){super.onResume();handler.removeCallbacks(refresh);handler.post(refresh);}
+    @Override protected void onPause(){handler.removeCallbacks(refresh);super.onPause();}
+    private class Preview extends View {
+        Paint p=new Paint(3); RectF frame=new RectF();
+        Preview(){super(MainActivity.this);}
+        @Override protected void onDraw(Canvas c){
+            Rect bounds=getWindowManager().getMaximumWindowMetrics().getBounds();
+            float ratio=(float)bounds.width()/Math.max(1,bounds.height());
+            float h=getHeight()-12,w=Math.min(getWidth()-12,h*ratio);h=Math.min(h,w/ratio);
+            frame.set((getWidth()-w)/2,(getHeight()-h)/2,(getWidth()+w)/2,(getHeight()+h)/2);
+            p.setColor(Color.BLACK);c.drawRect(frame,p);p.setColor(0xffdddddd);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(w*.16f);c.drawText("09:43",frame.centerX(),frame.top+h*.22f,p);
+            float x=frame.left+w*prefs.getFloat("x",.5f),y=frame.top+h*prefs.getFloat("y",.83f),r=w*prefs.getInt("radius",8)/100f;
+            p.setColor(0xff80cbc4);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);c.drawCircle(x,y,r,p);p.setStyle(Paint.Style.FILL);c.drawCircle(x,y,3,p);
+        }
+        @Override public boolean onTouchEvent(android.view.MotionEvent e){
+            if(e.getAction()==MotionEvent.ACTION_DOWN||e.getAction()==MotionEvent.ACTION_MOVE||e.getAction()==MotionEvent.ACTION_UP){
+                if(frame.width()>0&&frame.height()>0){
+                    float x=Math.max(.15f,Math.min(.85f,(e.getX()-frame.left)/frame.width()));
+                    float y=Math.max(.40f,Math.min(.96f,(e.getY()-frame.top)/frame.height()));
+                    prefs.edit().putFloat("x",x).putFloat("y",y).apply();invalidate();
+                }
+                if(e.getAction()==MotionEvent.ACTION_UP)performClick();return true;
+            }return super.onTouchEvent(e);
+        }
+        @Override public boolean performClick(){super.performClick();return true;}
+    }
+}
