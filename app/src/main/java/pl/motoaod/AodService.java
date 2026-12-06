@@ -1,17 +1,23 @@
 package pl.motoaod;
 
-import android.accessibilityservice.AccessibilityService;
+import android.app.Service;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.provider.Settings;
+import android.hardware.input.InputManager;
 import android.app.KeyguardManager;
 import android.content.*;
 import android.graphics.*;
 import android.os.*;
 import android.view.*;
-import android.view.accessibility.AccessibilityEvent;
+
 import android.hardware.display.DisplayManager;
 import java.text.SimpleDateFormat;
 import java.util.*;
 
-public class AodService extends AccessibilityService {
+public class AodService extends Service {
     static AodService instance;
     private Handler h = new Handler(Looper.getMainLooper());
     private WindowManager wm;
@@ -55,19 +61,31 @@ public class AodService extends AccessibilityService {
         int mv=battery==null?-1:battery.getIntExtra(BatteryManager.EXTRA_VOLTAGE,-1);
         return "interactive="+pm.isInteractive()+" keyguard="+km.isKeyguardLocked()+" display="+(d==null?"?":displayState(d.getState()))+" refresh="+(d==null?0:d.getRefreshRate())+"Hz current_uA="+current+" avg_uA="+avg+" voltage_mV="+mv+" battery="+bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)+"%";
     }
-    @Override protected void onServiceConnected(){
-        super.onServiceConnected();instance=this;
+    @Override public void onCreate(){
+        super.onCreate();instance=this;
         wm=(WindowManager)getSystemService(WINDOW_SERVICE);pm=(PowerManager)getSystemService(POWER_SERVICE);
         km=(KeyguardManager)getSystemService(KEYGUARD_SERVICE);bm=(BatteryManager)getSystemService(BATTERY_SERVICE);
         prefs=getSharedPreferences("aod",0);
         IntentFilter f=new IntentFilter();f.addAction(Intent.ACTION_SCREEN_OFF);f.addAction(Intent.ACTION_SCREEN_ON);f.addAction(Intent.ACTION_USER_PRESENT);
         if(!registered){if(Build.VERSION.SDK_INT>=33)registerReceiver(events,f,Context.RECEIVER_NOT_EXPORTED);else registerReceiver(events,f);registered=true;}
-        record("connected "+Build.MANUFACTURER+" "+Build.MODEL+" API "+Build.VERSION.SDK_INT+" "+state());
+        record("overlay service created "+Build.MANUFACTURER+" "+Build.MODEL+" API "+Build.VERSION.SDK_INT+" "+state());
         h.removeCallbacks(tick);h.post(tick);
     }
+    @Override public IBinder onBind(Intent intent){return null;}
+    @Override public int onStartCommand(Intent intent,int flags,int startId){
+        if(intent!=null && "stop".equals(intent.getAction())){stopTest("notification stop");stopSelf();return START_NOT_STICKY;}
+        NotificationManager nm=getSystemService(NotificationManager.class);
+        nm.createNotificationChannel(new NotificationChannel("aod_test","MotoAoD test",NotificationManager.IMPORTANCE_LOW));
+        PendingIntent stop=PendingIntent.getService(this,1,new Intent(this,AodService.class).setAction("stop"),PendingIntent.FLAG_IMMUTABLE);
+        Notification n=new Notification.Builder(this,"aod_test").setSmallIcon(R.drawable.ic_aod).setContentTitle("MotoAoD – test nakładki").setContentText("Test ograniczony czasowo").setOngoing(true).addAction(new Notification.Action.Builder(null,"Przerwij",stop).build()).build();
+        startForeground(1,n);
+        if(!Settings.canDrawOverlays(this)){stopSelf();return START_NOT_STICKY;}
+        arm();return START_NOT_STICKY;
+    }
     public void arm(){
-        stopTest("reset");armed=true;armDeadline=SystemClock.elapsedRealtime()+30000;
-        record("armed mode="+prefs.getInt("mode",0)+" wake="+prefs.getBoolean("wake",true)+" "+state());
+        if(armed||active||pending)return;
+        armed=true;armDeadline=SystemClock.elapsedRealtime()+30000;
+        record("armed mode="+prefs.getInt("mode",1)+" wake="+prefs.getBoolean("wake",false)+" "+state());
     }
     private final BroadcastReceiver events=new BroadcastReceiver(){
         @Override public void onReceive(Context c,Intent i){
@@ -77,7 +95,7 @@ public class AodService extends AccessibilityService {
                 if(active||pending){stopTest("second Power / screen off");return;}
                 if(!armed||SystemClock.elapsedRealtime()>armDeadline){armed=false;return;}
                 armed=false;pending=true;deadline=SystemClock.elapsedRealtime()+10000;
-                if(prefs.getBoolean("wake",true)){
+                if(prefs.getBoolean("wake",false)){
                     try {
                         pendingCpu=pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"MotoAoD:Pending");
                         pendingCpu.setReferenceCounted(false);pendingCpu.acquire(12000);
@@ -130,10 +148,13 @@ public class AodService extends AccessibilityService {
     private void add(int x,int y,int w,int ht,boolean cut){
         if(w<=0||ht<=0)return;
         ClockView v=new ClockView(x,y,cut);
-        WindowManager.LayoutParams lp=new WindowManager.LayoutParams(w,ht,WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+        WindowManager.LayoutParams lp=new WindowManager.LayoutParams(w,ht,WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE|WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON|WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN|WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,PixelFormat.TRANSLUCENT);
         lp.gravity=Gravity.TOP|Gravity.LEFT;lp.x=x;lp.y=y;lp.setFitInsetsTypes(0);
         lp.layoutInDisplayCutoutMode=WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+        float max=0.8f;
+        if(Build.VERSION.SDK_INT>=31)max=getSystemService(InputManager.class).getMaximumObscuringOpacityForTouch();
+        lp.alpha=Math.min(0.75f,max);
         lp.screenBrightness=prefs.getInt("brightness",3)/100f;lp.setTitle("MotoAoD test overlay");
         wm.addView(v,lp);windows.add(v);
         v.post(()->{if(active){int[] loc=new int[2];v.getLocationOnScreen(loc);record("window actual="+loc[0]+","+loc[1]+" "+v.getWidth()+"x"+v.getHeight());}});
@@ -165,13 +186,10 @@ public class AodService extends AccessibilityService {
         windows.clear();releaseWake();
         if(keepLock!=null){if(keepLock.isHeld())keepLock.release();keepLock=null;}
         if(was)record("stop: "+reason+" "+state());
+        stopSelf();
     }
-    @Override public void onAccessibilityEvent(AccessibilityEvent e){
-        if(active&&!km.isKeyguardLocked())stopTest("keyguard gone");
-    }
-    @Override public void onInterrupt(){stopTest("interrupt");}
     @Override public void onDestroy(){
-        stopTest("destroy");h.removeCallbacksAndMessages(null);if(registered){unregisterReceiver(events);registered=false;}if(instance==this)instance=null;super.onDestroy();
+        stopTest("destroy");h.removeCallbacksAndMessages(null);stopForeground(STOP_FOREGROUND_REMOVE);if(registered){unregisterReceiver(events);registered=false;}if(instance==this)instance=null;super.onDestroy();
     }
     private class ClockView extends View {
         final int ox,oy;final boolean cut;

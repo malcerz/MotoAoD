@@ -80,4 +80,4 @@ jobs:
             echo "::notice::Release $tag already exists; bump versionCode and versionName to publish a new update."
             exit 0
           fi
-          gh release create "$tag" dist/MotoAoD-release.apk dist/update.json --target "$GITHUB_SHA" --title "MotoAoD $version TEST" --notes "Signed experimental APK. Automatic update checks, SHA-256 and signing certificate verification. Android installation confirmation required. No hardware DOZE."
+          gh release create "$tag" dist/MotoAoD-release.apk dist/update.json --target "$GITHUB_SHA" --title "MotoAoD $version TEST" --notes "Shizuku native AoD experiment and ordinary overlay test; no AccessibilityService. Signed APK, verified updates. Native DOZE and lock-screen visibility not guaranteed."

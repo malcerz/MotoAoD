@@ -15,10 +15,11 @@ public class MainActivity extends Activity {
     private TextView status, log;
     private Preview preview;
     private AppUpdater updater;
+    private NativePanel nativePanel;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable refresh = new Runnable() {
         public void run() {
-            if (status != null) status.setText(AodService.instance != null ? "Usługa: aktywna" : "Usługa: wyłączona");
+            if (status != null) status.setText(AodService.instance != null ? "Test nakładki: aktywny" : "Test nakładki: wyłączony");
             if (log != null) log.setText(AodService.readLog(MainActivity.this));
             handler.postDelayed(this, 2000);
         }
@@ -38,27 +39,29 @@ public class MainActivity extends Activity {
         button("Sprawdź aktualizację", () -> updater.check(true));
         button("Zainstaluj pobraną aktualizację", () -> updater.installPending());
         status = label("");
-        button("Ustawienia dostępności", () -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
-        button("Informacje o aplikacji (ustawienia ograniczone)", () -> startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:"+getPackageName()))));
+        nativePanel = new NativePanel(this,root);
+        label("TEST 2: zwykła nakładka. Android może ukryć ją pod Keyguard. Nie zastępuje czytnika ani nie zmienia zabezpieczeń dotyku.");
+        button("Zezwól na wyświetlanie nad aplikacjami", () -> startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:"+getPackageName()))));
         RadioGroup group = new RadioGroup(this);
-        String[] names = {"A · okrągłe wycięcie", "B · cztery okna", "C · bez wycięcia"};
+        String[] names = {"A · okrągłe wycięcie (przezroczystość systemowa)", "B · cztery osobne okna (zalecany)", "C · bez wycięcia (przezroczystość systemowa)"};
         for (int i=0;i<3;i++) {
             RadioButton r = new RadioButton(this); r.setId(100+i); r.setText(names[i]); group.addView(r);
         }
-        group.check(100+prefs.getInt("mode",0)); root.addView(group);
+        group.check(100+prefs.getInt("mode",1)); root.addView(group);
         group.setOnCheckedChangeListener((g,id)-> {prefs.edit().putInt("mode",id-100).apply(); if(preview!=null)preview.invalidate();});
         label("Kalibracja: przeciągnij kółko na przybliżoną pozycję czytnika. Podgląd zachowuje proporcje ekranu.");
         preview = new Preview(); root.addView(preview,new LinearLayout.LayoutParams(-1,(int)(280*getResources().getDisplayMetrics().density)));
         slider("Promień wycięcia (% szerokości ekranu)", "radius", 4, 18, 8);
         slider("Żądana jasność okna (%)", "brightness", 1, 25, 3);
         slider("Limit czasu (sekundy)", "seconds", 30, 600, 120);
-        Switch wake = new Switch(this); wake.setText("Próba wybudzenia po Power"); wake.setChecked(prefs.getBoolean("wake",true)); root.addView(wake);
+        Switch wake = new Switch(this); wake.setText("Próba wybudzenia po Power"); wake.setChecked(prefs.getBoolean("wake",false)); root.addView(wake);
         wake.setOnCheckedChangeListener((v,c)->prefs.edit().putBoolean("wake",c).apply());
         Switch keep = new Switch(this); keep.setText("Dodatkowy SCREEN_DIM_WAKE_LOCK"); keep.setChecked(prefs.getBoolean("keep",true)); root.addView(keep);
         keep.setOnCheckedChangeListener((v,c)->prefs.edit().putBoolean("keep",c).apply());
         button("Uzbrój jeden test → naciśnij Power", () -> {
-            if(AodService.instance == null) {Toast.makeText(this,"Włącz usługę dostępności",Toast.LENGTH_LONG).show();return;}
-            AodService.instance.arm(); Toast.makeText(this,"Naciśnij Power w ciągu 30 sekund",Toast.LENGTH_LONG).show();
+            if(!Settings.canDrawOverlays(this)){Toast.makeText(this,"Najpierw zezwól na nakładkę",Toast.LENGTH_LONG).show();return;}
+            if(Build.VERSION.SDK_INT>=33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},91);Toast.makeText(this,"Zezwól na powiadomienia i ponownie uzbrój test",Toast.LENGTH_LONG).show();return;}
+            startForegroundService(new Intent(this,AodService.class).setAction("arm")); Toast.makeText(this,"Naciśnij Power; jeśli wybudzanie wyłączone, naciśnij ponownie w 10 s",Toast.LENGTH_LONG).show();
         });
         button("Przerwij / usuń AoD", () -> {if(AodService.instance!=null)AodService.instance.stopTest("user stop");});
         button("Kopiuj log", () -> {
@@ -80,7 +83,7 @@ public class MainActivity extends Activity {
         });
     }
     @Override protected void onResume(){super.onResume();handler.removeCallbacks(refresh);handler.post(refresh);}
-    @Override protected void onDestroy(){if(updater!=null)updater.close();super.onDestroy();}
+    @Override protected void onDestroy(){if(nativePanel!=null)nativePanel.close();if(updater!=null)updater.close();super.onDestroy();}
     @Override protected void onPause(){handler.removeCallbacks(refresh);super.onPause();}
     private class Preview extends View {
         Paint p=new Paint(3); RectF frame=new RectF();

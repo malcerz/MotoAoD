@@ -1,19 +1,13 @@
-# MotoAoD 0.1.1 — experimental test
+# MotoAoD 0.2.0 — Shizuku / test
+Experimental Motorola Edge 50 Ultra Android 17, no root, no AccessibilityService. Original 0.1.1 remains in git history. No changes to lock-screen authentication, Play Protect or untrusted-touch protections.
 
-Motorola Edge 50 Ultra / Android 17. No root. Does not replace or bypass Keyguard, read biometric data, or implement hardware DOZE. It is an AccessibilityService overlay over the native lock screen. Internet access only for GitHub updates; no collection of accessibility window content, no boot autostart.
+## Test 1: native AoD
+Start Shizuku in ADB mode and authorize MotoAoD. Connect, read diagnostics, then explicitly enable the experiment: saves original doze_enabled and doze_always_on and sets both to 1. Lock phone and observe. Restore original values using the button after testing. OEM may ignore settings, so true DOZE is not guaranteed. If the device reboots or service dies, reconnect and restore. Do not uninstall before restoring. Shizuku is only used for these fixed operations; no arbitrary shell command input.
 
-## Installation and test
-1. Download MotoAoD-0.1.0-test.apk from Releases (or the Actions artifact).
-2. If Android blocks Accessibility, open app info, menu, Allow restricted settings. Enable MotoAoD in Accessibility.
-3. Select A, calibrate the hole (initial coordinates are an estimate), enable experimental wake and keep options. Tap **Uzbrój jeden test** and press Power within 30 seconds.
-4. Try the fingerprint once. Note any flash, native icon, unlock delay, or black screen. Second Power cancels when the overlay is active. The overlay also times out automatically (120 s default). If necessary wait for timeout, then unlock normally and disable the accessibility service.
-5. Copy diagnostics from the main screen. Repeat for B (four separate windows) and C (no cutout).
-
-Wake disabled: press Power to lock, then again to wake within 10 seconds. Wake enabled: a deprecated public wake lock is attempted; OEM restrictions may prevent it. The optional keep lock and brightness are requests, not guarantees. Never use as a daily driver until tested. No automatic re-wake loop: each arm is consumed after one screen-off event.
-
-Battery values are raw whole-device signed microamps (negative normally means discharge), voltage mV, percentage. Current may be unsupported (Integer.MIN_VALUE). Compare identical conditions with stock lock screen; do not treat samples as isolated AoD power.
-
-No Shizuku, notifications, proximity sensor, auto-update or hardware refresh-rate control in 0.1.0. Debug signed APK: test only; future CI keys may differ and require uninstall.
+## Test 2: normal app overlay
+Grant display-over-apps and notifications in Android settings. Select mode B (four separate windows), calibrate, arm and press Power; if wake disabled, manually wake within 10 seconds. A and C use one translucent window. All windows respect system obscuring-opacity threshold and use non-touchable flags. OEM may hide ordinary overlays behind secure keyguard. A real transparent cutout is not a trusted window. No system protections are disabled. Timeout, second Power, unlock or notification Stop ends the test. No always-on loop.
+Copy diagnostics from both tests. Do not assume actual display DOZE or single-touch unlock until observed.
 
 ## Updates
-On launch (optional) or by manual button, check public GitHub Releases. Download only after confirmation, verify the manifest SHA-256, package, increasing versionCode and identical signing certificate, then open the Android system installer. First installation from MotoAoD may require Allow installation from this source. After granting permission, use the install-pending button. A new release requires a versionCode and versionName bump. CI refuses publication without all four signing secrets. Signed debug APK is available in Actions artifacts only.
+On launch or manually, checks signed GitHub releases. User confirms download and installation. SHA-256, package, increasing version code and installed signer are verified. Play Protect remains enabled. If installation is blocked, report the exact error; do not bypass protections.
+CI signs Release and Debug with the developer key and verifies signatures. Release and update.json in Releases; Debug in Actions artifacts. Both use the same application ID.
