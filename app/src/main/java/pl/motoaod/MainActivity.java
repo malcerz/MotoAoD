@@ -17,9 +17,12 @@ public final class MainActivity extends Activity {
     private Switch enable;
     private AppUpdater updater;
     private boolean syncing;
+    private SharedPreferences prefs;
     private final Runnable refresh=new Runnable(){public void run(){render();h.postDelayed(this,1000);}};
     @Override public void onCreate(Bundle b){
         super.onCreate(b);
+        prefs=getSharedPreferences("aod",0);
+        if(!prefs.contains("enabled")&&prerequisites())prefs.edit().putBoolean("enabled",true).apply();
         int p=dp(24);
         LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);l.setGravity(Gravity.CENTER_HORIZONTAL);l.setPadding(p,p,p,p);
         TextView title=new TextView(this);title.setText("MotoAoD");title.setTextSize(34);title.setTextColor(Color.WHITE);title.setGravity(Gravity.CENTER);
@@ -29,14 +32,54 @@ public final class MainActivity extends Activity {
         enable=new Switch(this);enable.setText("Always On Display");enable.setTextSize(21);l.addView(enable,new LinearLayout.LayoutParams(-1,-2));
         status=new TextView(this);status.setTextSize(18);status.setPadding(0,dp(18),0,dp(8));l.addView(status,new LinearLayout.LayoutParams(-1,-2));
         description=new TextView(this);description.setTextSize(15);l.addView(description,new LinearLayout.LayoutParams(-1,-2));
-        View space=new View(this);l.addView(space,new LinearLayout.LayoutParams(1,0,1));
+        section(l,"INTELIGENTNE WYGASZANIE");
+        setting(l,"Tryb kieszeni","pocket",true);
+        setting(l,"Tryb biurka","desk",true);
+        Spinner minutes=new Spinner(this);
+        final int[] values={1,2,3,5,10,15,30,60};
+        String[] names=new String[values.length];int selected=3;
+        for(int i=0;i<values.length;i++){names[i]=values[i]+" min";if(values[i]==prefs.getInt("deskMinutes",5))selected=i;}
+        TextView deskLabel=new TextView(this);deskLabel.setText("Wygaszanie na biurku po");l.addView(deskLabel);
+        ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,names);adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        minutes.setAdapter(adapter);minutes.setSelection(selected);l.addView(minutes,new LinearLayout.LayoutParams(-1,-2));
+        minutes.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
+            public void onItemSelected(android.widget.AdapterView<?> parent,View item,int position,long id){prefs.edit().putInt("deskMinutes",values[position]).apply();}
+            public void onNothingSelected(android.widget.AdapterView<?> parent){}
+        });
+        setting(l,"Ekranem do dołu","faceDown",true);
+        setting(l,"Wybudzanie po podniesieniu / odsłonięciu","motionWake",true);
+        section(l,"ZASILANIE");
+        setting(l,"Nie wygaszaj na biurku podczas ładowania","deskCharging",true);
+        TextView battery=new TextView(this);battery.setText("Wyłącz AoD przy baterii: "+prefs.getInt("batteryLimit",15)+"%");l.addView(battery);
+        SeekBar bar=new SeekBar(this);bar.setMax(7);bar.setProgress(Math.max(0,Math.min(7,(prefs.getInt("batteryLimit",15)-5)/5)));l.addView(bar,new LinearLayout.LayoutParams(-1,-2));
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            public void onProgressChanged(SeekBar s,int progress,boolean user){int n=5+progress*5;battery.setText("Wyłącz AoD przy baterii: "+n+"%");if(user)prefs.edit().putInt("batteryLimit",n).apply();}
+            public void onStartTrackingTouch(SeekBar s){} public void onStopTrackingTouch(SeekBar s){}
+        });
+        Switch night=setting(l,"Harmonogram nocny","night",false);
+        LinearLayout times=new LinearLayout(this);times.setOrientation(LinearLayout.HORIZONTAL);l.addView(times);
+        timeButton(times,"Od","nightStart",23*60);timeButton(times,"Do","nightEnd",6*60);
+        times.setVisibility(night.isChecked()?View.VISIBLE:View.GONE);
+        night.setOnCheckedChangeListener((v,on)->{prefs.edit().putBoolean("night",on).apply();times.setVisibility(on?View.VISIBLE:View.GONE);});
+        section(l,"PERSONALIZACJA SYSTEMOWA");
+        Button wallpaper=new Button(this);wallpaper.setText("Tapeta ekranu blokady");wallpaper.setAllCaps(false);l.addView(wallpaper);
+        wallpaper.setOnClickListener(v->{try{startActivity(new Intent(Intent.ACTION_SET_WALLPAPER));}catch(Exception e){startActivity(new Intent(Settings.ACTION_DISPLAY_SETTINGS));}});
+        Button display=new Button(this);display.setText("Ustawienia ekranu i zegara Motoroli");display.setAllCaps(false);l.addView(display);
+        display.setOnClickListener(v->startActivity(new Intent(Settings.ACTION_DISPLAY_SETTINGS)));
         TextView version=new TextView(this);version.setText("MotoAoD "+BuildConfig.VERSION_NAME+"   ·   ⋮");version.setTextSize(13);version.setGravity(Gravity.CENTER);version.setPadding(0,dp(16),0,dp(16));l.addView(version,new LinearLayout.LayoutParams(-1,-2));
         version.setOnClickListener(v->maintenanceMenu(v));
-        setContentView(l);
+        ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.addView(l);setContentView(scroll);
         updater=new AppUpdater(this);
         enable.setOnCheckedChangeListener((v,on)->{if(syncing)return;if(on)enableRequested();else disableRequested();});
         if(getSharedPreferences("aod",0).getBoolean("enabled",false)&&AodService.instance==null&&prerequisites())startEnabled();
         render();updater.check(false);
+    }
+    private void section(LinearLayout l,String text){TextView v=new TextView(this);v.setText(text);v.setTextColor(0xff80cbc4);v.setTextSize(13);v.setPadding(0,dp(22),0,dp(8));l.addView(v);}
+    private Switch setting(LinearLayout l,String label,String key,boolean def){Switch v=new Switch(this);v.setText(label);v.setTextSize(16);v.setPadding(0,dp(8),0,dp(8));v.setChecked(prefs.getBoolean(key,def));l.addView(v,new LinearLayout.LayoutParams(-1,-2));v.setOnCheckedChangeListener((button,on)->prefs.edit().putBoolean(key,on).apply());return v;}
+    private String timeText(int minutes){return String.format(java.util.Locale.US,"%02d:%02d",minutes/60,minutes%60);}
+    private void timeButton(LinearLayout l,String label,String key,int def){
+        Button b=new Button(this);b.setAllCaps(false);b.setText(label+" "+timeText(prefs.getInt(key,def)));l.addView(b,new LinearLayout.LayoutParams(0,-2,1));
+        b.setOnClickListener(v->{int n=prefs.getInt(key,def);new TimePickerDialog(this,(picker,hour,minute)->{int m=hour*60+minute;prefs.edit().putInt(key,m).apply();b.setText(label+" "+timeText(m));},n/60,n%60,true).show();});
     }
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private boolean prerequisites(){return Settings.canDrawOverlays(this)&&(Build.VERSION.SDK_INT<33||checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED)&&getSystemService(KeyguardManager.class).isDeviceSecure();}

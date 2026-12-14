@@ -4,6 +4,12 @@ import android.app.*;
 import android.content.*;
 import android.graphics.*;
 import android.hardware.display.DisplayManager;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
+import android.hardware.TriggerEvent;
+import android.hardware.TriggerEventListener;
 import android.hardware.input.InputManager;
 import android.os.*;
 import android.provider.Settings;
@@ -15,7 +21,6 @@ public final class AodService extends Service {
     static AodService instance;
     private static final String LOG="diagnostics";
     private static final long SESSION_MAX=12*60*60*1000L;
-    private static final int LOW_BATTERY=10;
     private final Handler h=new Handler(Looper.getMainLooper());
     private final ArrayList<ClockView> windows=new ArrayList<>();
     private WindowManager wm;
@@ -26,6 +31,13 @@ public final class AodService extends Service {
     private PowerManager.WakeLock wakeLock,keepLock,pendingCpu;
     private boolean registered,running,pending,active,blockedUntilUnlock;
     private long deadline,lastSample,lastMinute;
+    private long pausedAt,lastSensorCheck;
+    private SmartSleep smart;
+    private SensorManager sensors;
+    private Sensor proximity,accel,accelWake,significant;
+    private boolean sensing,sensorPausedMode,triggerArmed,pausedScreenOff,resumeRequested;
+    private String pausedReason;
+    private final Runnable sensorCheck=()->evaluateSensors();
     private int width,height;
     private Rect hole;
     static synchronized String readLog(Context c){return c.getSharedPreferences(LOG,0).getString("text","");}
@@ -45,12 +57,14 @@ public final class AodService extends Service {
     }
     private boolean lowBattery(){
         int level=bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
-        return level>=0&&level<=LOW_BATTERY&&!bm.isCharging();
+        return level>=0&&level<=prefs.getInt("batteryLimit",15)&&!bm.isCharging();
     }
     @Override public void onCreate(){
         super.onCreate();instance=this;
         wm=getSystemService(WindowManager.class);pm=getSystemService(PowerManager.class);km=getSystemService(KeyguardManager.class);bm=getSystemService(BatteryManager.class);prefs=getSharedPreferences("aod",0);
-        IntentFilter f=new IntentFilter();f.addAction(Intent.ACTION_SCREEN_OFF);f.addAction(Intent.ACTION_SCREEN_ON);f.addAction(Intent.ACTION_USER_PRESENT);
+        smart=new SmartSleep(prefs);sensors=getSystemService(SensorManager.class);
+        if(sensors!=null){proximity=sensors.getDefaultSensor(Sensor.TYPE_PROXIMITY,true);if(proximity==null)proximity=sensors.getDefaultSensor(Sensor.TYPE_PROXIMITY);accel=sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);accelWake=sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER,true);significant=sensors.getDefaultSensor(Sensor.TYPE_SIGNIFICANT_MOTION);}
+        IntentFilter f=new IntentFilter();f.addAction(Intent.ACTION_SCREEN_OFF);f.addAction(Intent.ACTION_SCREEN_ON);f.addAction(Intent.ACTION_USER_PRESENT);f.addAction(Intent.ACTION_POWER_CONNECTED);f.addAction(Intent.ACTION_POWER_DISCONNECTED);f.addAction(Intent.ACTION_TIME_TICK);f.addAction(Intent.ACTION_TIME_CHANGED);f.addAction(Intent.ACTION_TIMEZONE_CHANGED);
         if(Build.VERSION.SDK_INT>=33)registerReceiver(events,f,Context.RECEIVER_NOT_EXPORTED);else registerReceiver(events,f);
         registered=true;
     }
@@ -67,27 +81,115 @@ public final class AodService extends Service {
         if(!running){
             running=true;
             blockedUntilUnlock=km.isKeyguardLocked();
-            record("service enabled; mode=B wake=true keep=true brightness=3% "+state());
+            record("service enabled; mode=B wake=true keep=true brightness=3% "+state()+" sensors: proximity="+sensorInfo(proximity)+" accel="+sensorInfo(accel)+" wakeAccel="+sensorInfo(accelWake)+" significant="+sensorInfo(significant));
         }
         return START_STICKY;
+    }
+    private static String sensorInfo(Sensor s){return s==null?"none":s.getName()+"/wake="+s.isWakeUpSensor();}
+    private final SensorEventListener listener=new SensorEventListener(){
+        public void onAccuracyChanged(Sensor s,int accuracy){}
+        public void onSensorChanged(SensorEvent event){
+            if(!running||!sensing||blockedUntilUnlock)return;
+            long now=SystemClock.elapsedRealtime();
+            if(event.sensor.getType()==Sensor.TYPE_PROXIMITY){
+                boolean was=smart.nearKnown&&smart.near;
+                smart.proximity(event.values[0]<Math.min(5f,event.sensor.getMaximumRange()),now);
+                if(was&&!smart.near)resumeRequested=true;
+                h.removeCallbacks(sensorCheck);h.postDelayed(sensorCheck,SmartSleep.DEBOUNCE);
+            }else if(event.sensor.getType()==Sensor.TYPE_ACCELEROMETER){
+                boolean wasDown=smart.faceDown;
+                boolean moved=smart.acceleration(event.values[0],event.values[1],event.values[2],now);
+                if(moved||wasDown&&!smart.faceDown)resumeRequested=true;
+            }
+            if(now-lastSensorCheck>=250){lastSensorCheck=now;evaluateSensors();}
+        }
+    };
+    private final TriggerEventListener motionTrigger=new TriggerEventListener(){
+        @Override public void onTrigger(TriggerEvent e){
+            h.post(()->{
+                triggerArmed=false;
+                if(!running||pausedReason==null||blockedUntilUnlock)return;
+                smart.motion(SystemClock.elapsedRealtime());resumeRequested=true;
+                record("significant motion trigger");evaluateSensors();
+                if(pausedReason!=null)armMotionTrigger();
+            });
+        }
+    };
+    private void armMotionTrigger(){
+        if(sensors==null||significant==null||triggerArmed||!smart.motionWake()||pausedReason==null)return;
+        try{triggerArmed=sensors.requestTriggerSensor(motionTrigger,significant);}catch(RuntimeException e){record("motion trigger unavailable "+e);}
+    }
+    private void startSensors(boolean paused){
+        if(sensors==null)return;
+        if(sensing&&sensorPausedMode==paused)return;
+        if(sensing)sensors.unregisterListener(listener);
+        if(triggerArmed){sensors.cancelTriggerSensor(motionTrigger,significant);triggerArmed=false;}
+        sensing=true;sensorPausedMode=paused;
+        if(smart.needsProximity()&&proximity!=null)sensors.registerListener(listener,proximity,SensorManager.SENSOR_DELAY_NORMAL,h);
+        if(smart.needsAccel()){
+            Sensor chosen=paused&&accelWake!=null?accelWake:accel;
+            if(chosen==null)chosen=accelWake;
+            if(chosen!=null)sensors.registerListener(listener,chosen,paused?500000:200000,paused?2000000:0,h);
+        }
+        if(paused)armMotionTrigger();
+    }
+    private void stopSensors(){
+        if(sensors!=null){sensors.unregisterListener(listener);if(triggerArmed)sensors.cancelTriggerSensor(motionTrigger,significant);}
+        triggerArmed=false;sensing=false;h.removeCallbacks(sensorCheck);smart.reset();resumeRequested=false;
+    }
+    private String policy(boolean immediate){
+        if(lowBattery())return "battery";
+        return smart.reason(SystemClock.elapsedRealtime(),bm.isCharging(),immediate);
+    }
+    private void pauseSmart(String reason){
+        if(pausedReason!=null){pausedReason=reason;return;}
+        pausedReason=reason;pausedAt=SystemClock.elapsedRealtime();pausedScreenOff=!pm.isInteractive();resumeRequested=false;
+        endSession("smart sleep: "+reason);startSensors(true);
+        record("smart pause "+reason+"; released display locks "+state());
+    }
+    private void evaluateSensors(){
+        if(!running||blockedUntilUnlock||!km.isKeyguardLocked())return;
+        if(!active&&!pending&&pausedReason==null)return;
+        String reason=policy(pending);
+        if(reason!=null){pauseSmart(reason);return;}
+        if(pausedReason==null)return;
+        if(!resumeRequested||!smart.motionWake())return;
+        long remaining=2500-(SystemClock.elapsedRealtime()-pausedAt);
+        if(remaining>0){h.removeCallbacks(sensorCheck);h.postDelayed(sensorCheck,remaining);return;}
+        if(smart.needsProximity()&&smart.nearKnown&&smart.near)return;
+        if(prefs.getBoolean("faceDown",true)&&smart.accKnown&&smart.faceDown)return;
+        String old=pausedReason;pausedReason=null;resumeRequested=false;pausedScreenOff=false;
+        startSensors(false);record("smart resume from "+old);begin();
+    }
+    private void clearCycle(String reason,boolean block){
+        pausedReason=null;pausedScreenOff=false;blockedUntilUnlock=block;endSession(reason);stopSensors();
     }
     private final BroadcastReceiver events=new BroadcastReceiver(){
         @Override public void onReceive(Context c,Intent i){
             if(!running)return;
             String a=i.getAction();
-            if(Intent.ACTION_USER_PRESENT.equals(a)){
-                endSession("unlocked");blockedUntilUnlock=false;return;
-            }
+            if(Intent.ACTION_USER_PRESENT.equals(a)){clearCycle("unlocked",false);return;}
             if(Intent.ACTION_SCREEN_OFF.equals(a)){
                 record("SCREEN_OFF "+state());
-                if(active||pending){blockedUntilUnlock=true;endSession("second Power / screen off");return;}
+                if(pausedReason!=null){
+                    if(pausedScreenOff)clearCycle("screen off after manual/system wake while paused",true);
+                    else pausedScreenOff=true;
+                    return;
+                }
+                if(active||pending){clearCycle("second Power / screen off",true);return;}
                 if(blockedUntilUnlock)return;
-                if(lowBattery()){blockedUntilUnlock=true;record("skipped: battery <=10%");return;}
                 if(!Settings.canDrawOverlays(AodService.this)||!km.isDeviceSecure()){stopTest("permission or secure lock lost");return;}
+                smart.reset();resumeRequested=false;startSensors(false);
+                String reason=policy(true);
+                if(reason!=null){pauseSmart(reason);return;}
                 begin();
             }else if(Intent.ACTION_SCREEN_ON.equals(a)){
+                if(!km.isKeyguardLocked()){clearCycle("screen on, unlocked",false);return;}
                 if(pending)h.postDelayed(showAttempt,150);
-                if(!km.isKeyguardLocked()){blockedUntilUnlock=false;if(active||pending)endSession("screen on, unlocked");}
+                if(pausedReason!=null){record("native screen on while paused; waiting for motion/near-far");evaluateSensors();}
+            }else if(Intent.ACTION_POWER_CONNECTED.equals(a)||Intent.ACTION_POWER_DISCONNECTED.equals(a)||Intent.ACTION_TIME_TICK.equals(a)||Intent.ACTION_TIME_CHANGED.equals(a)||Intent.ACTION_TIMEZONE_CHANGED.equals(a)){
+                if(pausedReason!=null&&Intent.ACTION_POWER_CONNECTED.equals(a)&&("desk".equals(pausedReason)||"battery".equals(pausedReason)))resumeRequested=true;
+                evaluateSensors();
             }
         }
     };
@@ -106,6 +208,7 @@ public final class AodService extends Service {
             if(SystemClock.elapsedRealtime()<deadline)h.postDelayed(this,250);
             return;
         }
+        String reason=policy(true);if(reason!=null){pauseSmart(reason);return;}
         if(!pm.isInteractive()){
             try{
                 wakeLock=pm.newWakeLock(PowerManager.SCREEN_DIM_WAKE_LOCK|PowerManager.ACQUIRE_CAUSES_WAKEUP,"MotoAoD:Wake");
@@ -118,9 +221,10 @@ public final class AodService extends Service {
     private final Runnable showAttempt=()->{if(running&&pending&&pm.isInteractive()&&km.isKeyguardLocked())show();};
     private void show(){
         if(!pending||!km.isKeyguardLocked()||!pm.isInteractive())return;
+        String reason=policy(true);if(reason!=null){pauseSmart(reason);return;}
         pending=false;h.removeCallbacks(wakeAttempt);h.removeCallbacks(showAttempt);
         Rect b=wm.getMaximumWindowMetrics().getBounds();width=b.width();height=b.height();
-        if(width>=height){blockedUntilUnlock=true;endSession("portrait required");return;}
+        if(width>=height){clearCycle("portrait required",true);return;}
         int x=Math.round(width*.51f),y=Math.round(height*.7725f),r=Math.round(width*.08f);
         hole=new Rect(Math.max(0,x-r),Math.max(0,y-r),Math.min(width,x+r),Math.min(height,y+r));
         deadline=SystemClock.elapsedRealtime()+SESSION_MAX;
@@ -134,7 +238,7 @@ public final class AodService extends Service {
             keepLock.setReferenceCounted(false);keepLock.acquire(SESSION_MAX);
             releaseWake();lastSample=0;lastMinute=-1;
             record("native sleep display session: mode=B hole="+hole+" "+state());
-        }catch(RuntimeException e){record("session failed "+e);blockedUntilUnlock=true;endSession("session error");}
+        }catch(RuntimeException e){record("session failed "+e);clearCycle("session error",true);}
     }
     private void add(int x,int y,int w,int ht){
         if(w<=0||ht<=0)return;
@@ -152,14 +256,15 @@ public final class AodService extends Service {
             if(!running)return;
             long now=SystemClock.elapsedRealtime();
             if(pending){
-                if(now>=deadline){blockedUntilUnlock=true;endSession("wake timeout");return;}
+                if(now>=deadline){clearCycle("wake timeout",true);return;}
                 if(pm.isInteractive()&&km.isKeyguardLocked())show();
             }
             if(active){
-                if(!km.isKeyguardLocked()){blockedUntilUnlock=false;endSession("unlocked");return;}
-                if(!pm.isInteractive()||now>=deadline||lowBattery()||!Settings.canDrawOverlays(AodService.this)){
-                    blockedUntilUnlock=true;endSession("display off / safety timeout / low battery / permission");return;
+                if(!km.isKeyguardLocked()){clearCycle("unlocked",false);return;}
+                if(!pm.isInteractive()||now>=deadline||!Settings.canDrawOverlays(AodService.this)){
+                    clearCycle("display off / safety timeout / permission",true);return;
                 }
+                evaluateSensors();if(!active)return;
                 long minute=System.currentTimeMillis()/60000L;
                 if(minute!=lastMinute){lastMinute=minute;for(View v:windows)v.invalidate();}
                 if(now-lastSample>=30000){lastSample=now;record("sample "+state());}
@@ -178,9 +283,9 @@ public final class AodService extends Service {
         releaseWake();if(keepLock!=null){if(keepLock.isHeld())keepLock.release();keepLock=null;}
         if(was)record("session end: "+reason+" "+state());
     }
-    public void stopTest(String reason){running=false;endSession(reason);stopSelf();}
+    public void stopTest(String reason){running=false;clearCycle(reason,true);stopSelf();}
     @Override public void onDestroy(){
-        running=false;endSession("destroy");h.removeCallbacksAndMessages(null);stopForeground(STOP_FOREGROUND_REMOVE);
+        running=false;clearCycle("destroy",true);h.removeCallbacksAndMessages(null);stopForeground(STOP_FOREGROUND_REMOVE);
         if(registered){unregisterReceiver(events);registered=false;}if(instance==this)instance=null;super.onDestroy();
     }
     private final class ClockView extends View {

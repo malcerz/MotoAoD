@@ -80,4 +80,4 @@ jobs:
             echo "::notice::Release $tag already exists; bump versionCode and versionName to publish a new update."
             exit 0
           fi
-          gh release create "$tag" dist/MotoAoD-release.apk dist/update.json --target "$GITHUB_SHA" --title "MotoAoD $version" --notes "MotoAoD 1.0: persistent Motorola sleep-screen extension based on owner-tested mode B. Signed APK, verified updates. No hardware DOZE; continuous operation requires device verification."
+          gh release create "$tag" dist/MotoAoD-release.apk dist/update.json --target "$GITHUB_SHA" --title "MotoAoD $version" --notes "MotoAoD 1.1: pocket, desk, face-down, lift and battery policies. Preserves owner-tested mode B and signed updates. Sensor wake and actual screen-off behavior require device verification."
