@@ -24,14 +24,14 @@ final class NativePanel {
     private final Shizuku.OnBinderReceivedListener received=()->refresh();
     private final Shizuku.OnBinderDeadListener dead=()->{remote=null;bound=false;refresh();};
     private final Shizuku.OnRequestPermissionResultListener perm=(code,result)->{if(code==51){refresh();if(result==PackageManager.PERMISSION_GRANTED)connect();}};
-    NativePanel(Activity a,LinearLayout root){
+    NativePanel(Activity a,LinearLayout root,boolean restoreOnly){
         this.a=a;this.root=root;p=a.getSharedPreferences("native_aod",0);
-        label("TEST 1: natywne AoD / Shizuku");
+        label(restoreOnly?"Przywrócenie ustawień z poprzednich wersji":"TEST 1: natywne AoD / Shizuku");
         status=label("Shizuku: sprawdzanie");output=label("");
         button("Połącz z Shizuku / zezwól",this::connect);
-        button("Odczytaj rozszerzoną diagnostykę",()->run("read"));
+        if(!restoreOnly){button("Odczytaj rozszerzoną diagnostykę",()->run("read"));
         button("Diagnostyka za 8 s – zablokuj ekran",()->run("delayed"));
-        button("Włącz eksperymentalnie natywne AoD",()->confirm(true));
+        button("Włącz eksperymentalnie natywne AoD",()->confirm(true));}
         button("Przywróć ustawienia sprzed testu",()->confirm(false));
         button("Kopiuj wynik Shizuku",()->((android.content.ClipboardManager)a.getSystemService(Context.CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("MotoAoD native",output.getText())));
         Shizuku.addBinderReceivedListenerSticky(received);
