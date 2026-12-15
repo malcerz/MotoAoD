@@ -34,7 +34,10 @@ public final class AodService extends Service {
     private long pausedAt,lastSensorCheck;
     private SmartSleep smart;
     private SensorManager sensors;
-    private Sensor proximity,accel,accelWake,significant;
+    private Sensor proximity,accel,accelWake,significant,light;
+    private float filteredLux=Float.NaN, appliedBrightness=Float.NaN;
+    private long lastLightMs,lastBrightnessUpdate;
+    private final Runnable brightnessCheck=()->applyBrightness();
     private boolean sensing,sensorPausedMode,triggerArmed,pausedScreenOff,resumeRequested;
     private String pausedReason;
     private final Runnable sensorCheck=()->evaluateSensors();
@@ -63,7 +66,7 @@ public final class AodService extends Service {
         super.onCreate();instance=this;
         wm=getSystemService(WindowManager.class);pm=getSystemService(PowerManager.class);km=getSystemService(KeyguardManager.class);bm=getSystemService(BatteryManager.class);prefs=getSharedPreferences("aod",0);
         smart=new SmartSleep(prefs);sensors=getSystemService(SensorManager.class);
-        if(sensors!=null){proximity=sensors.getDefaultSensor(Sensor.TYPE_PROXIMITY,true);if(proximity==null)proximity=sensors.getDefaultSensor(Sensor.TYPE_PROXIMITY);accel=sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);accelWake=sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER,true);significant=sensors.getDefaultSensor(Sensor.TYPE_SIGNIFICANT_MOTION);}
+        if(sensors!=null){proximity=sensors.getDefaultSensor(Sensor.TYPE_PROXIMITY,true);if(proximity==null)proximity=sensors.getDefaultSensor(Sensor.TYPE_PROXIMITY);accel=sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);accelWake=sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER,true);significant=sensors.getDefaultSensor(Sensor.TYPE_SIGNIFICANT_MOTION);light=sensors.getDefaultSensor(Sensor.TYPE_LIGHT);}
         IntentFilter f=new IntentFilter();f.addAction(Intent.ACTION_SCREEN_OFF);f.addAction(Intent.ACTION_SCREEN_ON);f.addAction(Intent.ACTION_USER_PRESENT);f.addAction(Intent.ACTION_POWER_CONNECTED);f.addAction(Intent.ACTION_POWER_DISCONNECTED);f.addAction(Intent.ACTION_TIME_TICK);f.addAction(Intent.ACTION_TIME_CHANGED);f.addAction(Intent.ACTION_TIMEZONE_CHANGED);
         if(Build.VERSION.SDK_INT>=33)registerReceiver(events,f,Context.RECEIVER_NOT_EXPORTED);else registerReceiver(events,f);
         registered=true;
@@ -81,7 +84,7 @@ public final class AodService extends Service {
         if(!running){
             running=true;
             blockedUntilUnlock=km.isKeyguardLocked();
-            record("service enabled; mode=B wake=true keep=true brightness=3% "+state()+" sensors: proximity="+sensorInfo(proximity)+" accel="+sensorInfo(accel)+" wakeAccel="+sensorInfo(accelWake)+" significant="+sensorInfo(significant));
+            record("service enabled; mode=B wake=true keep=true brightness=auto x"+prefs.getInt("brightnessScale",100)+"% "+state()+" sensors: proximity="+sensorInfo(proximity)+" accel="+sensorInfo(accel)+" wakeAccel="+sensorInfo(accelWake)+" significant="+sensorInfo(significant)+" light="+sensorInfo(light));
         }
         return START_STICKY;
     }
@@ -92,10 +95,24 @@ public final class AodService extends Service {
             if(!running||!sensing||blockedUntilUnlock)return;
             long now=SystemClock.elapsedRealtime();
             if(event.sensor.getType()==Sensor.TYPE_PROXIMITY){
-                boolean was=smart.nearKnown&&smart.near;
-                smart.proximity(event.values[0]<Math.min(5f,event.sensor.getMaximumRange()),now);
-                if(was&&!smart.near)resumeRequested=true;
-                h.removeCallbacks(sensorCheck);h.postDelayed(sensorCheck,SmartSleep.DEBOUNCE);
+                boolean known=smart.nearKnown,was=known&&smart.near;
+                // A NEAR event alone is sufficient. No motion/light condition or debounce.
+                boolean near=event.values[0]<Math.min(5f,event.sensor.getMaximumRange());
+                smart.proximity(near,now);
+                if(was&&!near)resumeRequested=true;
+                if(!known||was!=near)record("proximity "+(near?"NEAR":"FAR")+" distance="+event.values[0]);
+                evaluateSensors();
+                return;
+            }else if(event.sensor.getType()==Sensor.TYPE_LIGHT){
+                if(sensorPausedMode||(!active&&!pending))return;
+                float lux=event.values[0];
+                if(!Float.isFinite(lux)||lux<0)return;
+                long dt=lastLightMs==0?0:now-lastLightMs;
+                float weight=(float)(1-Math.exp(-Math.max(100,dt)/700.0));
+                filteredLux=Float.isNaN(filteredLux)?lux:filteredLux+weight*(lux-filteredLux);
+                lastLightMs=now;
+                if(active)applyBrightness();
+                return;
             }else if(event.sensor.getType()==Sensor.TYPE_ACCELEROMETER){
                 boolean wasDown=smart.faceDown;
                 boolean moved=smart.acceleration(event.values[0],event.values[1],event.values[2],now);
@@ -125,19 +142,22 @@ public final class AodService extends Service {
         if(sensing)sensors.unregisterListener(listener);
         if(triggerArmed){sensors.cancelTriggerSensor(motionTrigger,significant);triggerArmed=false;}
         sensing=true;sensorPausedMode=paused;
+        if(paused){filteredLux=Float.NaN;lastLightMs=0;}
         if(smart.needsProximity()&&proximity!=null)sensors.registerListener(listener,proximity,SensorManager.SENSOR_DELAY_NORMAL,h);
         if(smart.needsAccel()){
             Sensor chosen=paused&&accelWake!=null?accelWake:accel;
             if(chosen==null)chosen=accelWake;
             if(chosen!=null)sensors.registerListener(listener,chosen,paused?500000:200000,paused?2000000:0,h);
         }
+        if(!paused&&light!=null)sensors.registerListener(listener,light,SensorManager.SENSOR_DELAY_NORMAL,h);
         if(paused)armMotionTrigger();
     }
     private void stopSensors(){
         if(sensors!=null){sensors.unregisterListener(listener);if(triggerArmed)sensors.cancelTriggerSensor(motionTrigger,significant);}
-        triggerArmed=false;sensing=false;h.removeCallbacks(sensorCheck);smart.reset();resumeRequested=false;
+        triggerArmed=false;sensing=false;h.removeCallbacks(sensorCheck);h.removeCallbacks(brightnessCheck);smart.reset();resumeRequested=false;filteredLux=Float.NaN;lastLightMs=0;
     }
     private String policy(boolean immediate){
+        if(smart.needsProximity()&&smart.nearKnown&&smart.near)return "pocket";
         if(lowBattery())return "battery";
         return smart.reason(SystemClock.elapsedRealtime(),bm.isCharging(),immediate);
     }
@@ -228,6 +248,7 @@ public final class AodService extends Service {
         int x=Math.round(width*.51f),y=Math.round(height*.7725f),r=Math.round(width*.08f);
         hole=new Rect(Math.max(0,x-r),Math.max(0,y-r),Math.min(width,x+r),Math.min(height,y+r));
         deadline=SystemClock.elapsedRealtime()+SESSION_MAX;
+        appliedBrightness=requestedBrightness();lastBrightnessUpdate=SystemClock.elapsedRealtime();
         try{
             add(0,0,width,hole.top);
             add(0,hole.bottom,width,height-hole.bottom);
@@ -237,7 +258,7 @@ public final class AodService extends Service {
             keepLock=pm.newWakeLock(PowerManager.SCREEN_DIM_WAKE_LOCK,"MotoAoD:Keep");
             keepLock.setReferenceCounted(false);keepLock.acquire(SESSION_MAX);
             releaseWake();lastSample=0;lastMinute=-1;
-            record("native sleep display session: mode=B hole="+hole+" "+state());
+            record("native sleep display session: mode=B hole="+hole+" "+brightnessState()+" "+state());
         }catch(RuntimeException e){record("session failed "+e);clearCycle("session error",true);}
     }
     private void add(int x,int y,int w,int ht){
@@ -248,7 +269,7 @@ public final class AodService extends Service {
         lp.gravity=Gravity.TOP|Gravity.LEFT;lp.x=x;lp.y=y;lp.setFitInsetsTypes(0);
         lp.layoutInDisplayCutoutMode=WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
         float max=0.8f;if(Build.VERSION.SDK_INT>=31)max=getSystemService(InputManager.class).getMaximumObscuringOpacityForTouch();
-        lp.alpha=Math.min(0.75f,max);lp.screenBrightness=.03f;lp.setTitle("MotoAoD");
+        lp.alpha=Math.min(0.75f,max);lp.screenBrightness=appliedBrightness;lp.setTitle("MotoAoD");
         wm.addView(v,lp);windows.add(v);
     }
     private final Runnable tick=new Runnable(){
@@ -265,20 +286,40 @@ public final class AodService extends Service {
                     clearCycle("display off / safety timeout / permission",true);return;
                 }
                 evaluateSensors();if(!active)return;
+                applyBrightness();
                 long minute=System.currentTimeMillis()/60000L;
                 if(minute!=lastMinute){lastMinute=minute;for(View v:windows)v.invalidate();}
-                if(now-lastSample>=30000){lastSample=now;record("sample "+state());}
+                if(now-lastSample>=30000){lastSample=now;record("sample "+brightnessState()+" "+state());}
             }
             if(active||pending)h.postDelayed(this,pending?250:1000);
         }
     };
+    private float requestedBrightness(){return AodBrightness.scaled(filteredLux,prefs.getInt("brightnessScale",100));}
+    private String brightnessState(){
+        return String.format(Locale.US,"lux=%.1f auto=%.1f%% factor=%d%% requested=%.1f%%",filteredLux,AodBrightness.automatic(filteredLux)*100,prefs.getInt("brightnessScale",100),requestedBrightness()*100);
+    }
+    private void applyBrightness(){
+        if(!active)return;
+        long now=SystemClock.elapsedRealtime();float next=requestedBrightness();
+        if(Math.abs(next-appliedBrightness)<.005f)return;
+        long delay=500-(now-lastBrightnessUpdate);
+        if(delay>0){h.removeCallbacks(brightnessCheck);h.postDelayed(brightnessCheck,delay);return;}
+        try{
+            for(View v:windows){
+                WindowManager.LayoutParams lp=(WindowManager.LayoutParams)v.getLayoutParams();
+                lp.screenBrightness=next;wm.updateViewLayout(v,lp);
+            }
+            appliedBrightness=next;lastBrightnessUpdate=now;
+            record("brightness "+brightnessState());
+        }catch(RuntimeException e){record("brightness update failed "+e);clearCycle("brightness error",true);}
+    }
     private void releaseWake(){
         if(pendingCpu!=null){if(pendingCpu.isHeld())pendingCpu.release();pendingCpu=null;}
         if(wakeLock!=null){if(wakeLock.isHeld())wakeLock.release();wakeLock=null;}
     }
     private void endSession(String reason){
         boolean was=active||pending||!windows.isEmpty();active=false;pending=false;
-        h.removeCallbacks(wakeAttempt);h.removeCallbacks(showAttempt);h.removeCallbacks(tick);
+        h.removeCallbacks(wakeAttempt);h.removeCallbacks(showAttempt);h.removeCallbacks(tick);h.removeCallbacks(brightnessCheck);appliedBrightness=Float.NaN;
         for(View v:windows){try{wm.removeViewImmediate(v);}catch(RuntimeException ignored){}}windows.clear();
         releaseWake();if(keepLock!=null){if(keepLock.isHeld())keepLock.release();keepLock=null;}
         if(was)record("session end: "+reason+" "+state());

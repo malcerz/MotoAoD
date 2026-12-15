@@ -32,8 +32,21 @@ public final class MainActivity extends Activity {
         enable=new Switch(this);enable.setText("Always On Display");enable.setTextSize(21);l.addView(enable,new LinearLayout.LayoutParams(-1,-2));
         status=new TextView(this);status.setTextSize(18);status.setPadding(0,dp(18),0,dp(8));l.addView(status,new LinearLayout.LayoutParams(-1,-2));
         description=new TextView(this);description.setTextSize(15);l.addView(description,new LinearLayout.LayoutParams(-1,-2));
+        section(l,"JASNOŚĆ AoD");
+        TextView brightnessLabel=new TextView(this);
+        brightnessLabel.setText("Jasność względem automatyki: "+prefs.getInt("brightnessScale",100)+"%");
+        l.addView(brightnessLabel);
+        SeekBar dimmer=new SeekBar(this);dimmer.setMax(18);
+        dimmer.setProgress(Math.max(0,Math.min(18,(prefs.getInt("brightnessScale",100)-10)/5)));
+        l.addView(dimmer,new LinearLayout.LayoutParams(-1,-2));
+        TextView brightnessExample=new TextView(this);
+        brightnessExample.setText("100% = pełna automatyka; 50% = połowa. Przy automatyce 40% i mnożniku 50% wynik to 20%.");brightnessExample.setTextSize(13);l.addView(brightnessExample);
+        dimmer.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            public void onProgressChanged(SeekBar s,int progress,boolean user){int n=10+progress*5;brightnessLabel.setText("Jasność względem automatyki: "+n+"%");if(user)prefs.edit().putInt("brightnessScale",n).apply();}
+            public void onStartTrackingTouch(SeekBar s){} public void onStopTrackingTouch(SeekBar s){}
+        });
         section(l,"INTELIGENTNE WYGASZANIE");
-        setting(l,"Tryb kieszeni","pocket",true);
+        setting(l,"Tryb kieszeni (natychmiast po zbliżeniu)","pocket",true);
         setting(l,"Tryb biurka","desk",true);
         Spinner minutes=new Spinner(this);
         final int[] values={1,2,3,5,10,15,30,60};

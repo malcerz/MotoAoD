@@ -37,7 +37,7 @@ final class SmartSleep {
     }
     String reason(long now,boolean charging,boolean immediate){
         if(night())return "night";
-        if(needsProximity()&&nearKnown&&near&&(immediate||now-nearSince>=DEBOUNCE))return "pocket";
+        if(needsProximity()&&nearKnown&&near)return "pocket";
         if(p.getBoolean("faceDown",true)&&accKnown&&faceDown&&(immediate||now-faceSince>=DEBOUNCE))return "face-down";
         if(p.getBoolean("desk",true)&&accKnown&&flatUp&&stillSince>=0&&now-stillSince>=p.getInt("deskMinutes",5)*60000L
             &&!(charging&&p.getBoolean("deskCharging",true)))return "desk";
