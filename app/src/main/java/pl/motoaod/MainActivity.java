@@ -10,6 +10,7 @@ import android.os.*;
 import android.provider.Settings;
 import android.view.*;
 import android.widget.*;
+import rikka.shizuku.Shizuku;
 
 public final class MainActivity extends Activity {
     private final Handler h=new Handler(Looper.getMainLooper());
@@ -18,6 +19,9 @@ public final class MainActivity extends Activity {
     private AppUpdater updater;
     private boolean syncing;
     private SharedPreferences prefs;
+    private TextView shizukuStatus;
+    private Switch directBrightness;
+    private final Shizuku.OnRequestPermissionResultListener brightnessPermission=(code,result)->{if(code==62)runOnUiThread(()->{if(result==PackageManager.PERMISSION_GRANTED){prefs.edit().putBoolean("directBrightness",true).apply();if(directBrightness!=null)directBrightness.setChecked(true);}else Toast.makeText(this,"Brak zgody Shizuku",Toast.LENGTH_SHORT).show();render();});};
     private final Runnable refresh=new Runnable(){public void run(){render();h.postDelayed(this,1000);}};
     @Override public void onCreate(Bundle b){
         super.onCreate(b);
@@ -45,6 +49,18 @@ public final class MainActivity extends Activity {
             public void onProgressChanged(SeekBar s,int progress,boolean user){int n=10+progress*5;brightnessLabel.setText("Jasność względem automatyki: "+n+"%");if(user)prefs.edit().putInt("brightnessScale",n).apply();}
             public void onStartTrackingTouch(SeekBar s){} public void onStopTrackingTouch(SeekBar s){}
         });
+        setting(l,"Nie pozwalaj systemowi ściemniać AoD","brightWakeLock",true);
+        directBrightness=setting(l,"Bezpośrednia regulacja przez Shizuku (opcjonalna)","directBrightness",false);
+        directBrightness.setOnCheckedChangeListener((button,on)->{
+            if(!on){prefs.edit().putBoolean("directBrightness",false).apply();return;}
+            try{
+                if(!Shizuku.pingBinder()||Shizuku.getUid()!=2000){button.setChecked(false);Toast.makeText(this,"Uruchom Shizuku w trybie ADB",Toast.LENGTH_LONG).show();return;}
+                if(Shizuku.checkSelfPermission()!=PackageManager.PERMISSION_GRANTED){button.setChecked(false);Shizuku.requestPermission(62);return;}
+                prefs.edit().putBoolean("directBrightness",true).apply();
+            }catch(RuntimeException e){button.setChecked(false);Toast.makeText(this,"Shizuku: "+e.getMessage(),Toast.LENGTH_LONG).show();}
+        });
+        shizukuStatus=new TextView(this);shizukuStatus.setTextSize(13);l.addView(shizukuStatus);
+        Shizuku.addRequestPermissionResultListener(brightnessPermission);
         section(l,"INTELIGENTNE WYGASZANIE");
         setting(l,"Tryb kieszeni (natychmiast po zbliżeniu)","pocket",true);
         setting(l,"Tryb biurka","desk",true);
@@ -79,7 +95,10 @@ public final class MainActivity extends Activity {
         wallpaper.setOnClickListener(v->{try{startActivity(new Intent(Intent.ACTION_SET_WALLPAPER));}catch(Exception e){startActivity(new Intent(Settings.ACTION_DISPLAY_SETTINGS));}});
         Button display=new Button(this);display.setText("Ustawienia ekranu i zegara Motoroli");display.setAllCaps(false);l.addView(display);
         display.setOnClickListener(v->startActivity(new Intent(Settings.ACTION_DISPLAY_SETTINGS)));
-        TextView version=new TextView(this);version.setText("MotoAoD "+BuildConfig.VERSION_NAME+"   ·   ⋮");version.setTextSize(13);version.setGravity(Gravity.CENTER);version.setPadding(0,dp(16),0,dp(16));l.addView(version,new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout footer=new LinearLayout(this);footer.setOrientation(LinearLayout.HORIZONTAL);footer.setGravity(Gravity.CENTER_VERTICAL);l.addView(footer,new LinearLayout.LayoutParams(-1,-2));
+        TextView version=new TextView(this);version.setText("MotoAoD "+BuildConfig.VERSION_NAME+"   ·   ⋮");version.setTextSize(13);version.setGravity(Gravity.CENTER);version.setPadding(0,dp(16),0,dp(16));footer.addView(version,new LinearLayout.LayoutParams(0,-2,1));
+        TextView coffee=new TextView(this);coffee.setText("Postaw mi kawę");coffee.setTextSize(14);coffee.setTextColor(0xff80cbc4);coffee.setPaintFlags(coffee.getPaintFlags()|android.graphics.Paint.UNDERLINE_TEXT_FLAG);coffee.setGravity(Gravity.CENTER);coffee.setPadding(0,dp(16),0,dp(16));footer.addView(coffee,new LinearLayout.LayoutParams(0,-2,1));
+        coffee.setOnClickListener(v->{try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://buycoffee.to/malcerz")));}catch(ActivityNotFoundException e){Toast.makeText(this,"Brak przeglądarki",Toast.LENGTH_SHORT).show();}});
         version.setOnClickListener(v->maintenanceMenu(v));
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.addView(l);setContentView(scroll);
         updater=new AppUpdater(this);
@@ -123,6 +142,10 @@ public final class MainActivity extends Activity {
         boolean wanted=getSharedPreferences("aod",0).getBoolean("enabled",false);
         boolean running=AodService.instance!=null;
         syncing=true;enable.setChecked(wanted);syncing=false;
+        if(shizukuStatus!=null){
+            boolean ready=false;try{ready=Shizuku.pingBinder()&&Shizuku.checkSelfPermission()==PackageManager.PERMISSION_GRANTED&&Shizuku.getUid()==2000;}catch(RuntimeException ignored){}
+            shizukuStatus.setText(prefs.getBoolean("directBrightness",false)?(ready?"Shizuku dostępne – sterowanie tymczasowe podczas AoD":"Shizuku niedostępne – pozostaje zwykła regulacja"):"Opcjonalnie: jeśli Motorola ignoruje suwak, włącz Shizuku.");
+        }
         status.setText(!wanted?"Wyłączone":running?"Włączone":"Oczekiwanie na uruchomienie");
         status.setTextColor(wanted&&running?0xff80cbc4:0xffdddddd);
         description.setText(!wanted?"Włącz, aby po zablokowaniu telefonu automatycznie podtrzymywać systemowy ekran uśpienia.":running?"Zablokuj telefon przyciskiem Power. Odblokuj jak zwykle, odciskiem palca. Ponowne Power wygasza ekran do następnego odblokowania.":"Otwórz aplikację lub wyłącz i włącz przełącznik. Sprawdź uprawnienia.");
@@ -147,5 +170,5 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onResume(){super.onResume();h.removeCallbacks(refresh);h.post(refresh);}
     @Override protected void onPause(){h.removeCallbacks(refresh);super.onPause();}
-    @Override protected void onDestroy(){h.removeCallbacksAndMessages(null);if(updater!=null)updater.close();super.onDestroy();}
+    @Override protected void onDestroy(){h.removeCallbacksAndMessages(null);Shizuku.removeRequestPermissionResultListener(brightnessPermission);if(updater!=null)updater.close();super.onDestroy();}
 }

@@ -35,6 +35,7 @@ public final class AodService extends Service {
     private SmartSleep smart;
     private SensorManager sensors;
     private Sensor proximity,accel,accelWake,significant,light;
+    private BrightnessBridge brightnessBridge;
     private float filteredLux=Float.NaN, appliedBrightness=Float.NaN;
     private long lastLightMs,lastBrightnessUpdate;
     private final Runnable brightnessCheck=()->applyBrightness();
@@ -70,6 +71,7 @@ public final class AodService extends Service {
         IntentFilter f=new IntentFilter();f.addAction(Intent.ACTION_SCREEN_OFF);f.addAction(Intent.ACTION_SCREEN_ON);f.addAction(Intent.ACTION_USER_PRESENT);f.addAction(Intent.ACTION_POWER_CONNECTED);f.addAction(Intent.ACTION_POWER_DISCONNECTED);f.addAction(Intent.ACTION_TIME_TICK);f.addAction(Intent.ACTION_TIME_CHANGED);f.addAction(Intent.ACTION_TIMEZONE_CHANGED);
         if(Build.VERSION.SDK_INT>=33)registerReceiver(events,f,Context.RECEIVER_NOT_EXPORTED);else registerReceiver(events,f);
         registered=true;
+        brightnessBridge=new BrightnessBridge(this);
     }
     @Override public IBinder onBind(Intent intent){return null;}
     @Override public int onStartCommand(Intent intent,int flags,int startId){
@@ -83,6 +85,7 @@ public final class AodService extends Service {
         startForeground(1,n);
         if(!running){
             running=true;
+            brightnessBridge.connect();
             blockedUntilUnlock=km.isKeyguardLocked();
             record("service enabled; mode=B wake=true keep=true brightness=auto x"+prefs.getInt("brightnessScale",100)+"% "+state()+" sensors: proximity="+sensorInfo(proximity)+" accel="+sensorInfo(accel)+" wakeAccel="+sensorInfo(accelWake)+" significant="+sensorInfo(significant)+" light="+sensorInfo(light));
         }
@@ -255,9 +258,12 @@ public final class AodService extends Service {
             add(0,hole.top,hole.left,hole.height());
             add(hole.right,hole.top,width-hole.right,hole.height());
             active=true;
-            keepLock=pm.newWakeLock(PowerManager.SCREEN_DIM_WAKE_LOCK,"MotoAoD:Keep");
+            int keepLevel=prefs.getBoolean("brightWakeLock",true)?PowerManager.SCREEN_BRIGHT_WAKE_LOCK:PowerManager.SCREEN_DIM_WAKE_LOCK;
+            keepLock=pm.newWakeLock(keepLevel,"MotoAoD:Keep");
             keepLock.setReferenceCounted(false);keepLock.acquire(SESSION_MAX);
             releaseWake();lastSample=0;lastMinute=-1;
+            brightnessBridge.renew(appliedBrightness,true);
+            record("keep policy="+(prefs.getBoolean("brightWakeLock",true)?"BRIGHT":"DIM"));
             record("native sleep display session: mode=B hole="+hole+" "+brightnessState()+" "+state());
         }catch(RuntimeException e){record("session failed "+e);clearCycle("session error",true);}
     }
@@ -286,7 +292,7 @@ public final class AodService extends Service {
                     clearCycle("display off / safety timeout / permission",true);return;
                 }
                 evaluateSensors();if(!active)return;
-                applyBrightness();
+                applyBrightness();if(active)brightnessBridge.renew(appliedBrightness,false);
                 long minute=System.currentTimeMillis()/60000L;
                 if(minute!=lastMinute){lastMinute=minute;for(View v:windows)v.invalidate();}
                 if(now-lastSample>=30000){lastSample=now;record("sample "+brightnessState()+" "+state());}
@@ -310,15 +316,19 @@ public final class AodService extends Service {
                 lp.screenBrightness=next;wm.updateViewLayout(v,lp);
             }
             appliedBrightness=next;lastBrightnessUpdate=now;
+            brightnessBridge.renew(next,true);
             record("brightness "+brightnessState());
         }catch(RuntimeException e){record("brightness update failed "+e);clearCycle("brightness error",true);}
     }
+    void brightnessLog(String message){record(message);}
+    void refreshBrightnessControl(){if(active&&brightnessBridge!=null)brightnessBridge.renew(requestedBrightness(),true);}
     private void releaseWake(){
         if(pendingCpu!=null){if(pendingCpu.isHeld())pendingCpu.release();pendingCpu=null;}
         if(wakeLock!=null){if(wakeLock.isHeld())wakeLock.release();wakeLock=null;}
     }
     private void endSession(String reason){
         boolean was=active||pending||!windows.isEmpty();active=false;pending=false;
+        if(brightnessBridge!=null)brightnessBridge.clear();
         h.removeCallbacks(wakeAttempt);h.removeCallbacks(showAttempt);h.removeCallbacks(tick);h.removeCallbacks(brightnessCheck);appliedBrightness=Float.NaN;
         for(View v:windows){try{wm.removeViewImmediate(v);}catch(RuntimeException ignored){}}windows.clear();
         releaseWake();if(keepLock!=null){if(keepLock.isHeld())keepLock.release();keepLock=null;}
@@ -326,7 +336,7 @@ public final class AodService extends Service {
     }
     public void stopTest(String reason){running=false;clearCycle(reason,true);stopSelf();}
     @Override public void onDestroy(){
-        running=false;clearCycle("destroy",true);h.removeCallbacksAndMessages(null);stopForeground(STOP_FOREGROUND_REMOVE);
+        running=false;clearCycle("destroy",true);if(brightnessBridge!=null)brightnessBridge.close();h.removeCallbacksAndMessages(null);stopForeground(STOP_FOREGROUND_REMOVE);
         if(registered){unregisterReceiver(events);registered=false;}if(instance==this)instance=null;super.onDestroy();
     }
     private final class ClockView extends View {

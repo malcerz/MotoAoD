@@ -6,8 +6,8 @@ android {
         applicationId 'pl.motoaod'
         minSdk 30
         targetSdk 34
-        versionCode 8
-        versionName '1.1.1'
+        versionCode 9
+        versionName '1.1.2'
     }
     buildFeatures { buildConfig true; aidl true }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
