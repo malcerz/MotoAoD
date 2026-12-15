@@ -19,7 +19,10 @@ public final class MainActivity extends Activity {
     private AppUpdater updater;
     private boolean syncing;
     private SharedPreferences prefs;
-    private TextView shizukuStatus;
+    private TextView shizukuStatus,energyText;
+    private EnergyStats.HistoryView energyHistory;
+    private int energyDays=1;
+    private long energyRefresh;
     private Switch directBrightness;
     private final Shizuku.OnRequestPermissionResultListener brightnessPermission=(code,result)->{if(code==62)runOnUiThread(()->{if(result==PackageManager.PERMISSION_GRANTED){prefs.edit().putBoolean("directBrightness",true).apply();if(directBrightness!=null)directBrightness.setChecked(true);}else Toast.makeText(this,"Brak zgody Shizuku",Toast.LENGTH_SHORT).show();render();});};
     private final Runnable refresh=new Runnable(){public void run(){render();h.postDelayed(this,1000);}};
@@ -95,6 +98,25 @@ public final class MainActivity extends Activity {
         wallpaper.setOnClickListener(v->{try{startActivity(new Intent(Intent.ACTION_SET_WALLPAPER));}catch(Exception e){startActivity(new Intent(Settings.ACTION_DISPLAY_SETTINGS));}});
         Button display=new Button(this);display.setText("Ustawienia ekranu i zegara Motoroli");display.setAllCaps(false);l.addView(display);
         display.setOnClickListener(v->startActivity(new Intent(Settings.ACTION_DISPLAY_SETTINGS)));
+        section(l,"ZUŻYCIE ENERGII");
+        TextView energyNote=new TextView(this);energyNote.setTextSize(13);
+        energyNote.setText("Pomiar całego telefonu podczas AoD i inteligentnego wygaszania, tylko bez ładowarki. %/h jest szacunkiem; minimum 15 min danych (60 min przy odczycie samych procentów).");
+        l.addView(energyNote);
+        Spinner period=new Spinner(this);
+        ArrayAdapter<String> periods=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,new String[]{"Ostatnie 24 godziny","Ostatnie 7 dni"});
+        periods.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);period.setAdapter(periods);l.addView(period,new LinearLayout.LayoutParams(-1,-2));
+        energyText=new TextView(this);energyText.setTextSize(15);energyText.setPadding(0,dp(8),0,dp(8));l.addView(energyText,new LinearLayout.LayoutParams(-1,-2));
+        TextView historyLabel=new TextView(this);historyLabel.setText("Historia aktywnego AoD (%/h)");l.addView(historyLabel);
+        energyHistory=new EnergyStats.HistoryView(this);l.addView(energyHistory,new LinearLayout.LayoutParams(-1,dp(144)));
+        period.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
+            public void onItemSelected(AdapterView<?> parent,View item,int position,long id){energyDays=position==0?1:7;renderEnergy(true);}
+            public void onNothingSelected(AdapterView<?> parent){}
+        });
+        Button resetEnergy=new Button(this);resetEnergy.setAllCaps(false);resetEnergy.setText("Wyzeruj statystyki energii");l.addView(resetEnergy,new LinearLayout.LayoutParams(-1,-2));
+        resetEnergy.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Wyzerować statystyki?").setMessage("Usunie całą historię pomiarów energii.").setNegativeButton("Anuluj",null).setPositiveButton("Wyzeruj",(d,w)->{
+            try{EnergyStats.clear(this);if(AodService.instance!=null)AodService.instance.resetEnergy();renderEnergy(true);}
+            catch(RuntimeException e){Toast.makeText(this,"Nie można wyzerować statystyk",Toast.LENGTH_SHORT).show();}
+        }).show());
         LinearLayout footer=new LinearLayout(this);footer.setOrientation(LinearLayout.HORIZONTAL);footer.setGravity(Gravity.CENTER_VERTICAL);l.addView(footer,new LinearLayout.LayoutParams(-1,-2));
         TextView version=new TextView(this);version.setText("MotoAoD "+BuildConfig.VERSION_NAME+"   ·   ⋮");version.setTextSize(13);version.setGravity(Gravity.CENTER);version.setPadding(0,dp(16),0,dp(16));footer.addView(version,new LinearLayout.LayoutParams(0,-2,1));
         TextView coffee=new TextView(this);coffee.setText("Postaw mi kawę");coffee.setTextSize(14);coffee.setTextColor(0xff80cbc4);coffee.setPaintFlags(coffee.getPaintFlags()|android.graphics.Paint.UNDERLINE_TEXT_FLAG);coffee.setGravity(Gravity.CENTER);coffee.setPadding(0,dp(16),0,dp(16));footer.addView(coffee,new LinearLayout.LayoutParams(0,-2,1));
@@ -138,7 +160,16 @@ public final class MainActivity extends Activity {
         if(AodService.instance!=null)AodService.instance.stopTest("user disabled");else stopService(new Intent(this,AodService.class));
         render();
     }
+    private void renderEnergy(boolean force){
+        if(energyText==null||energyHistory==null)return;
+        long now=SystemClock.elapsedRealtime();
+        if(!force&&energyRefresh!=0&&now-energyRefresh<15000)return;
+        energyRefresh=now;
+        try{EnergyStats.Report r=EnergyStats.report(this,energyDays);energyText.setText(EnergyStats.describe(r));energyHistory.setReport(r);}
+        catch(RuntimeException e){energyText.setText("Statystyki energii niedostępne.");android.util.Log.w("MotoAoD","Energy report failed",e);}
+    }
     private void render(){
+        renderEnergy(false);
         boolean wanted=getSharedPreferences("aod",0).getBoolean("enabled",false);
         boolean running=AodService.instance!=null;
         syncing=true;enable.setChecked(wanted);syncing=false;
@@ -168,7 +199,7 @@ public final class MainActivity extends Activity {
         super.onRequestPermissionsResult(request,permissions,results);
         if(request==91&&results.length>0&&results[0]==PackageManager.PERMISSION_GRANTED&&prerequisites())startEnabled();
     }
-    @Override protected void onResume(){super.onResume();h.removeCallbacks(refresh);h.post(refresh);}
+    @Override protected void onResume(){super.onResume();renderEnergy(true);h.removeCallbacks(refresh);h.post(refresh);}
     @Override protected void onPause(){h.removeCallbacks(refresh);super.onPause();}
     @Override protected void onDestroy(){h.removeCallbacksAndMessages(null);Shizuku.removeRequestPermissionResultListener(brightnessPermission);if(updater!=null)updater.close();super.onDestroy();}
 }

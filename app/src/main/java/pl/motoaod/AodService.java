@@ -27,6 +27,7 @@ public final class AodService extends Service {
     private PowerManager pm;
     private KeyguardManager km;
     private BatteryManager bm;
+    private EnergyStats energy;
     private SharedPreferences prefs;
     private PowerManager.WakeLock wakeLock,keepLock,pendingCpu;
     private boolean registered,running,pending,active,blockedUntilUnlock;
@@ -66,6 +67,7 @@ public final class AodService extends Service {
     @Override public void onCreate(){
         super.onCreate();instance=this;
         wm=getSystemService(WindowManager.class);pm=getSystemService(PowerManager.class);km=getSystemService(KeyguardManager.class);bm=getSystemService(BatteryManager.class);prefs=getSharedPreferences("aod",0);
+        energy=new EnergyStats(this);
         smart=new SmartSleep(prefs);sensors=getSystemService(SensorManager.class);
         if(sensors!=null){proximity=sensors.getDefaultSensor(Sensor.TYPE_PROXIMITY,true);if(proximity==null)proximity=sensors.getDefaultSensor(Sensor.TYPE_PROXIMITY);accel=sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);accelWake=sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER,true);significant=sensors.getDefaultSensor(Sensor.TYPE_SIGNIFICANT_MOTION);light=sensors.getDefaultSensor(Sensor.TYPE_LIGHT);}
         IntentFilter f=new IntentFilter();f.addAction(Intent.ACTION_SCREEN_OFF);f.addAction(Intent.ACTION_SCREEN_ON);f.addAction(Intent.ACTION_USER_PRESENT);f.addAction(Intent.ACTION_POWER_CONNECTED);f.addAction(Intent.ACTION_POWER_DISCONNECTED);f.addAction(Intent.ACTION_TIME_TICK);f.addAction(Intent.ACTION_TIME_CHANGED);f.addAction(Intent.ACTION_TIMEZONE_CHANGED);
@@ -165,9 +167,9 @@ public final class AodService extends Service {
         return smart.reason(SystemClock.elapsedRealtime(),bm.isCharging(),immediate);
     }
     private void pauseSmart(String reason){
-        if(pausedReason!=null){pausedReason=reason;return;}
+        if(pausedReason!=null){if(!pausedReason.equals(reason)){pausedReason=reason;syncEnergy(false);}return;}
         pausedReason=reason;pausedAt=SystemClock.elapsedRealtime();pausedScreenOff=!pm.isInteractive();resumeRequested=false;
-        endSession("smart sleep: "+reason);startSensors(true);
+        endSession("smart sleep: "+reason);startSensors(true);syncEnergy(false);
         record("smart pause "+reason+"; released display locks "+state());
     }
     private void evaluateSensors(){
@@ -182,7 +184,7 @@ public final class AodService extends Service {
         if(smart.needsProximity()&&smart.nearKnown&&smart.near)return;
         if(prefs.getBoolean("faceDown",true)&&smart.accKnown&&smart.faceDown)return;
         String old=pausedReason;pausedReason=null;resumeRequested=false;pausedScreenOff=false;
-        startSensors(false);record("smart resume from "+old);begin();
+        syncEnergy(false);startSensors(false);record("smart resume from "+old);begin();
     }
     private void clearCycle(String reason,boolean block){
         pausedReason=null;pausedScreenOff=false;blockedUntilUnlock=block;endSession(reason);stopSensors();
@@ -197,7 +199,7 @@ public final class AodService extends Service {
                 if(pausedReason!=null){
                     if(pausedScreenOff)clearCycle("screen off after manual/system wake while paused",true);
                     else pausedScreenOff=true;
-                    return;
+                    syncEnergy(false);return;
                 }
                 if(active||pending){clearCycle("second Power / screen off",true);return;}
                 if(blockedUntilUnlock)return;
@@ -207,11 +209,14 @@ public final class AodService extends Service {
                 if(reason!=null){pauseSmart(reason);return;}
                 begin();
             }else if(Intent.ACTION_SCREEN_ON.equals(a)){
+                if(pausedReason!=null)syncEnergy(false);
                 if(!km.isKeyguardLocked()){clearCycle("screen on, unlocked",false);return;}
                 if(pending)h.postDelayed(showAttempt,150);
                 if(pausedReason!=null){record("native screen on while paused; waiting for motion/near-far");evaluateSensors();}
             }else if(Intent.ACTION_POWER_CONNECTED.equals(a)||Intent.ACTION_POWER_DISCONNECTED.equals(a)||Intent.ACTION_TIME_TICK.equals(a)||Intent.ACTION_TIME_CHANGED.equals(a)||Intent.ACTION_TIMEZONE_CHANGED.equals(a)){
                 if(pausedReason!=null&&Intent.ACTION_POWER_CONNECTED.equals(a)&&("desk".equals(pausedReason)||"battery".equals(pausedReason)))resumeRequested=true;
+                if(Intent.ACTION_POWER_CONNECTED.equals(a)||Intent.ACTION_POWER_DISCONNECTED.equals(a)||Intent.ACTION_TIME_CHANGED.equals(a))syncEnergy(true);
+                else if(pausedReason!=null)syncEnergy(false);
                 evaluateSensors();
             }
         }
@@ -265,6 +270,7 @@ public final class AodService extends Service {
             brightnessBridge.renew(appliedBrightness,true);
             record("keep policy="+(prefs.getBoolean("brightWakeLock",true)?"BRIGHT":"DIM"));
             record("native sleep display session: mode=B hole="+hole+" "+brightnessState()+" "+state());
+            syncEnergy(false);
         }catch(RuntimeException e){record("session failed "+e);clearCycle("session error",true);}
     }
     private void add(int x,int y,int w,int ht){
@@ -295,7 +301,7 @@ public final class AodService extends Service {
                 applyBrightness();if(active)brightnessBridge.renew(appliedBrightness,false);
                 long minute=System.currentTimeMillis()/60000L;
                 if(minute!=lastMinute){lastMinute=minute;for(View v:windows)v.invalidate();}
-                if(now-lastSample>=30000){lastSample=now;record("sample "+brightnessState()+" "+state());}
+                if(now-lastSample>=30000){lastSample=now;syncEnergy(false);record("sample "+brightnessState()+" "+state());}
             }
             if(active||pending)h.postDelayed(this,pending?250:1000);
         }
@@ -326,7 +332,14 @@ public final class AodService extends Service {
         if(pendingCpu!=null){if(pendingCpu.isHeld())pendingCpu.release();pendingCpu=null;}
         if(wakeLock!=null){if(wakeLock.isHeld())wakeLock.release();wakeLock=null;}
     }
+    private void syncEnergy(boolean discard){
+        if(energy==null)return;
+        String mode=active?"active":pausedReason!=null&&!pm.isInteractive()?pausedReason:null;
+        energy.observe(mode,active?prefs.getInt("brightnessScale",100):0,discard);
+    }
+    void resetEnergy(){syncEnergy(true);}
     private void endSession(String reason){
+        if(energy!=null)energy.finish();
         boolean was=active||pending||!windows.isEmpty();active=false;pending=false;
         if(brightnessBridge!=null)brightnessBridge.clear();
         h.removeCallbacks(wakeAttempt);h.removeCallbacks(showAttempt);h.removeCallbacks(tick);h.removeCallbacks(brightnessCheck);appliedBrightness=Float.NaN;

@@ -80,4 +80,4 @@ jobs:
             echo "::notice::Release $tag already exists; bump versionCode and versionName to publish a new update."
             exit 0
           fi
-          gh release create "$tag" dist/MotoAoD-release.apk dist/update.json --target "$GITHUB_SHA" --title "MotoAoD $version" --notes "MotoAoD 1.1.2: bright wake-lock option, optional temporary Shizuku brightness, donation link. Preserves owner-tested mode B and signed updates. Sensor wake and actual screen-off behavior require device verification."
+          gh release create "$tag" dist/MotoAoD-release.apk dist/update.json --target "$GITHUB_SHA" --title "MotoAoD $version" --notes "MotoAoD 1.1.3: whole-device discharge statistics, 24-hour and 7-day history, smart-sleep and brightness-factor breakdown. Preserves mode B, Shizuku brightness and signed updates. Fuel-gauge readings require device verification."
