@@ -1,0 +1,145 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="service_description" formatted="false">"Experimentelles AoD-Overlay auf dem Sperrbildschirm. Liest weder Fensterinhalte noch biometrische Daten."</string>
+    <string name="shizuku_denied" formatted="false">"Shizuku-Berechtigung verweigert"</string>
+    <string name="subtitle" formatted="false">"Nativer Motorola-Ruhebildschirm"</string>
+    <string name="aod_switch" formatted="false">"Always-on-Display"</string>
+    <string name="brightness_section" formatted="false">"AoD-HELLIGKEIT"</string>
+    <string name="brightness_factor" formatted="false">"Helligkeit relativ zur Automatik: "</string>
+    <string name="brightness_example" formatted="false">"100% = voller Automatikwert; 50% = Hälfte. Bei 40% Automatik und 50% Faktor ergibt sich 20%."</string>
+    <string name="bright_lock" formatted="false">"Systemseitiges Dimmen des AoD verhindern"</string>
+    <string name="direct_brightness" formatted="false">"Direkte Helligkeitsregelung über Shizuku (optional)"</string>
+    <string name="start_shizuku" formatted="false">"Shizuku im ADB-Modus starten"</string>
+    <string name="smart_section" formatted="false">"INTELLIGENTES ABSCHALTEN"</string>
+    <string name="pocket_setting" formatted="false">"Taschenmodus (sofort bei Annäherung)"</string>
+    <string name="desk_setting" formatted="false">"Tischmodus"</string>
+    <string name="desk_delay" formatted="false">"Auf dem Tisch abschalten nach"</string>
+    <string name="face_down" formatted="false">"Display nach unten"</string>
+    <string name="motion_wake" formatted="false">"Aufwecken beim Anheben / Freilegen"</string>
+    <string name="power_section" formatted="false">"ENERGIE"</string>
+    <string name="desk_charging" formatted="false">"Beim Laden auf dem Tisch eingeschaltet lassen"</string>
+    <string name="battery_limit" formatted="false">"AoD abschalten bei Akkustand: "</string>
+    <string name="night_schedule" formatted="false">"Nachtzeitplan"</string>
+    <string name="from_time" formatted="false">"Von"</string>
+    <string name="to_time" formatted="false">"Bis"</string>
+    <string name="personalization" formatted="false">"SYSTEMANPASSUNG"</string>
+    <string name="wallpaper" formatted="false">"Sperrbildschirm-Hintergrund"</string>
+    <string name="display_settings" formatted="false">"Motorola-Display- und Uhreinstellungen"</string>
+    <string name="energy_section" formatted="false">"ENERGIEVERBRAUCH"</string>
+    <string name="energy_note" formatted="false">"Messung des gesamten Telefons bei AoD und intelligentem Abschalten, nur ohne Ladegerät. %/h ist ein Schätzwert; mindestens 15 Min. Daten (60 Min. bei reinen Prozentwerten)."</string>
+    <string name="last_24h" formatted="false">"Letzte 24 Stunden"</string>
+    <string name="last_7d" formatted="false">"Letzte 7 Tage"</string>
+    <string name="history_label" formatted="false">"Verlauf bei aktivem AoD (%/h)"</string>
+    <string name="reset_energy" formatted="false">"Energiestatistik zurücksetzen"</string>
+    <string name="reset_question" formatted="false">"Statistik zurücksetzen?"</string>
+    <string name="reset_message" formatted="false">"Der gesamte Verlauf der Energiemessungen wird gelöscht."</string>
+    <string name="cancel" formatted="false">"Abbrechen"</string>
+    <string name="reset" formatted="false">"Zurücksetzen"</string>
+    <string name="reset_failed" formatted="false">"Statistik konnte nicht zurückgesetzt werden"</string>
+    <string name="coffee" formatted="false">"Spendier mir einen Kaffee"</string>
+    <string name="no_browser" formatted="false">"Kein Browser verfügbar"</string>
+    <string name="lock_required" formatted="false">"Displaysperre erforderlich"</string>
+    <string name="lock_message" formatted="false">"Richte eine sichere Displaysperre ein, um MotoAoD zu nutzen."</string>
+    <string name="overlay_required" formatted="false">"Anzeige über anderen Apps erlauben"</string>
+    <string name="overlay_message" formatted="false">"MotoAoD verwendet ein auf Motorola getestetes Overlay. Kehre nach Erteilung der Berechtigung zurück und aktiviere AoD."</string>
+    <string name="settings" formatted="false">"Einstellungen"</string>
+    <string name="start_failed" formatted="false">"AoD konnte nicht gestartet werden: "</string>
+    <string name="energy_unavailable" formatted="false">"Energiestatistik nicht verfügbar."</string>
+    <string name="shizuku_ready" formatted="false">"Shizuku verfügbar – temporäre Regelung während AoD"</string>
+    <string name="shizuku_unavailable" formatted="false">"Shizuku nicht verfügbar – normale Regelung bleibt aktiv"</string>
+    <string name="shizuku_optional" formatted="false">"Optional: Shizuku aktivieren, falls Motorola den Regler ignoriert."</string>
+    <string name="disabled" formatted="false">"Deaktiviert"</string>
+    <string name="enabled" formatted="false">"Aktiviert"</string>
+    <string name="waiting" formatted="false">"Warten auf Start"</string>
+    <string name="desc_disabled" formatted="false">"Aktivieren, um den System-Ruhebildschirm nach dem Sperren automatisch eingeschaltet zu halten."</string>
+    <string name="desc_enabled" formatted="false">"Sperre das Telefon mit der Ein/Aus-Taste. Entsperre wie gewohnt per Fingerabdruck. Erneutes Drücken schaltet das Display bis zum nächsten Entsperren aus."</string>
+    <string name="desc_waiting" formatted="false">"Öffne die App oder schalte den Schalter aus und wieder ein. Prüfe die Berechtigungen."</string>
+    <string name="check_update" formatted="false">"Nach Updates suchen"</string>
+    <string name="install_update" formatted="false">"Heruntergeladenes Update installieren"</string>
+    <string name="copy_diag" formatted="false">"Diagnose kopieren"</string>
+    <string name="clear_diag" formatted="false">"Diagnose löschen"</string>
+    <string name="restore_old" formatted="false">"Frühere Shizuku-Einstellungen wiederherstellen"</string>
+    <string name="copied" formatted="false">"Kopiert"</string>
+    <string name="coarse" formatted="false">" (aus Akku-%)"</string>
+    <string name="active_aod" formatted="false">"AoD aktiv: "</string>
+    <string name="measure_time" formatted="false">"Messdauer: "</string>
+    <string name="avg_power" formatted="false">"Mittlere Leistungsaufnahme: "</string>
+    <string name="avg_current" formatted="false">"Mittlere Stromaufnahme: "</string>
+    <string name="used_charge" formatted="false">"Verbrauchte Ladung: "</string>
+    <string name="partial_measure" formatted="false">" (Teilmessung)"</string>
+    <string name="last_current" formatted="false">"Letzter AoD-Strommesswert: "</string>
+    <string name="paused_aod" formatted="false">"AoD pausiert (Display aus):"</string>
+    <string name="pocket" formatted="false">"Tasche"</string>
+    <string name="desk" formatted="false">"Tisch"</string>
+    <string name="night" formatted="false">"Nacht"</string>
+    <string name="low_battery" formatted="false">"Niedriger Akkustand"</string>
+    <string name="by_factor" formatted="false">"Nach AoD-Helligkeitsfaktor:"</string>
+    <string name="no_data" formatted="false">"Keine Daten"</string>
+    <string name="history_accessibility" formatted="false">"Akkuverbrauchsverlauf des Telefons bei aktivem AoD"</string>
+    <string name="history_description" formatted="false">"AoD-Verlauf, ältestes Intervall zuerst: "</string>
+    <string name="minus_7d" formatted="false">"−7 Tage"</string>
+    <string name="now" formatted="false">"jetzt"</string>
+    <string name="insufficient_data" formatted="false">"Zu wenige Daten"</string>
+    <string name="update_prefix" formatted="false">"Update: "</string>
+    <string name="update_check_busy" formatted="false">"Updates werden gesucht"</string>
+    <string name="up_to_date" formatted="false">"Du hast die aktuelle Version"</string>
+    <string name="update_available" formatted="false">"Eine neue Version ist verfügbar. APK herunterladen und prüfen?"</string>
+    <string name="later" formatted="false">"Später"</string>
+    <string name="download" formatted="false">"Herunterladen"</string>
+    <string name="update_check_failed" formatted="false">"Updates konnten nicht geprüft werden: "</string>
+    <string name="invalid_package" formatted="false">"Ungültiges Paket"</string>
+    <string name="invalid_version" formatted="false">"Ungültige Version"</string>
+    <string name="invalid_hash" formatted="false">"Ungültiger SHA-256"</string>
+    <string name="invalid_size" formatted="false">"Ungültige Größe"</string>
+    <string name="downloading" formatted="false">"Update wird heruntergeladen…"</string>
+    <string name="no_update_dir" formatted="false">"Update-Verzeichnis fehlt"</string>
+    <string name="save_apk_failed" formatted="false">"APK konnte nicht gespeichert werden"</string>
+    <string name="update_busy" formatted="false">"Update läuft"</string>
+    <string name="no_download" formatted="false">"Kein heruntergeladenes Update"</string>
+    <string name="install_permission" formatted="false">"Installation von Updates erlauben"</string>
+    <string name="install_message" formatted="false">"Kehre nach Erteilung der Berechtigung zu MotoAoD zurück und wähle Heruntergeladenes Update installieren."</string>
+    <string name="wrong_apk_size" formatted="false">"Falsche APK-Größe"</string>
+    <string name="wrong_hash" formatted="false">"SHA-256-Prüfsumme stimmt nicht überein"</string>
+    <string name="package_mismatch" formatted="false">"Paket oder Version stimmt nicht überein"</string>
+    <string name="no_signature" formatted="false">"APK-Signatur fehlt"</string>
+    <string name="signature_mismatch" formatted="false">"APK-Signatur stimmt nicht mit der installierten App überein"</string>
+    <string name="invalid_url" formatted="false">"Update-Adresse nicht zulässig"</string>
+    <string name="no_redirect" formatted="false">"Weiterleitung fehlt"</string>
+    <string name="file_too_large" formatted="false">"Datei zu groß"</string>
+    <string name="too_many_redirects" formatted="false">"Zu viele Weiterleitungen"</string>
+    <string name="download_interrupted" formatted="false">"Download unterbrochen oder Limit überschritten"</string>
+    <string name="restore_previous" formatted="false">"Einstellungen früherer Versionen wiederherstellen"</string>
+    <string name="native_test" formatted="false">"TEST 1: natives AoD / Shizuku"</string>
+    <string name="shizuku_checking" formatted="false">"Shizuku: Prüfung"</string>
+    <string name="connect_shizuku" formatted="false">"Mit Shizuku verbinden / erlauben"</string>
+    <string name="read_diag" formatted="false">"Erweiterte Diagnose lesen"</string>
+    <string name="delayed_diag" formatted="false">"Diagnose in 8 s – Display sperren"</string>
+    <string name="enable_native" formatted="false">"Experimentelles natives AoD aktivieren"</string>
+    <string name="restore_test" formatted="false">"Einstellungen vor dem Test wiederherstellen"</string>
+    <string name="copy_shizuku" formatted="false">"Shizuku-Ergebnis kopieren"</string>
+    <string name="inactive" formatted="false">"inaktiv"</string>
+    <string name="no_permission" formatted="false">"keine Berechtigung"</string>
+    <string name="connect_service" formatted="false">"Berechtigung erteilt, Dienst verbinden"</string>
+    <string name="connected_uid" formatted="false">"verbunden, UID "</string>
+    <string name="backup_saved" formatted="false">" · Einstellungssicherung gespeichert"</string>
+    <string name="start_shizuku_adb" formatted="false">"Starte Shizuku (ADB / kabelloses Debugging)."</string>
+    <string name="shizuku_version" formatted="false">"Shizuku 11 oder neuer erforderlich."</string>
+    <string name="shizuku_adb_only" formatted="false">"Dieser Test erfordert Shizuku im ADB-Modus (UID 2000)."</string>
+    <string name="native_experiment" formatted="false">"Experiment mit nativem AoD"</string>
+    <string name="restore_settings" formatted="false">"Einstellungen wiederherstellen"</string>
+    <string name="experiment_message" formatted="false">"Die Originalwerte von doze_enabled und doze_always_on werden gespeichert und auf 1 gesetzt. Motorola kann sie ignorieren. Nach dem Test wiederherstellen. Sperr- und Sicherheitseinstellungen bleiben unverändert."</string>
+    <string name="restore_question" formatted="false">"Die exakt vor dem Test gespeicherten Werte wiederherstellen?"</string>
+    <string name="confirm" formatted="false">"Bestätigen"</string>
+    <string name="connect_first" formatted="false">"Verbinde zuerst Shizuku."</string>
+    <string name="delayed_message" formatted="false">"Sperre jetzt das Display. Warte mindestens 30 s, entsperre und kopiere das Ergebnis."</string>
+    <string name="testing" formatted="false">"Test läuft…"</string>
+    <string name="unsupported_initial" formatted="false">"Nicht unterstützte Ausgangseinstellungen"</string>
+    <string name="backup_failed" formatted="false">"Sicherung nicht gespeichert"</string>
+    <string name="after_test" formatted="false">"Sperre das Display und prüfe das Verhalten. Stelle nach dem Test die Einstellungen wieder her."</string>
+    <string name="no_backup" formatted="false">"Keine gespeicherte Sicherung"</string>
+    <string name="notification_title" formatted="false">"MotoAoD aktiviert"</string>
+    <string name="notification_text" formatted="false">"Nativer Ruhebildschirm • zum Öffnen tippen"</string>
+    <string name="turn_off" formatted="false">"Deaktivieren"</string>
+    <string name="language" formatted="false">"App-Sprache"</string>
+    <string name="language_system" formatted="false">"Ändere die App-Sprache in den Android-Spracheinstellungen."</string>
+</resources>

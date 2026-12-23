@@ -83,7 +83,7 @@ public final class AodService extends Service {
         nm.createNotificationChannel(new NotificationChannel("aod_active","MotoAoD",NotificationManager.IMPORTANCE_LOW));
         PendingIntent stop=PendingIntent.getService(this,1,new Intent(this,AodService.class).setAction("stop"),PendingIntent.FLAG_IMMUTABLE);
         PendingIntent open=PendingIntent.getActivity(this,2,new Intent(this,MainActivity.class),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
-        Notification n=new Notification.Builder(this,"aod_active").setSmallIcon(R.drawable.ic_aod).setContentTitle("MotoAoD włączone").setContentText("Natywny ekran uśpienia • dotknij, aby otworzyć").setContentIntent(open).setOngoing(true).setVisibility(Notification.VISIBILITY_SECRET).addAction(new Notification.Action.Builder(null,"Wyłącz",stop).build()).build();
+        Notification n=new Notification.Builder(this,"aod_active").setSmallIcon(R.drawable.ic_aod).setContentTitle(getString(R.string.notification_title)).setContentText(getString(R.string.notification_text)).setContentIntent(open).setOngoing(true).setVisibility(Notification.VISIBILITY_SECRET).addAction(new Notification.Action.Builder(null,getString(R.string.turn_off),stop).build()).build();
         startForeground(1,n);
         if(!running){
             running=true;
@@ -361,7 +361,7 @@ public final class AodService extends Service {
             paint.setTextAlign(Paint.Align.CENTER);paint.setColor(0xffb0b0b0);paint.setTypeface(Typeface.create("sans-serif-light",Typeface.NORMAL));paint.setTextSize(width*.16f);
             c.drawText(new SimpleDateFormat("HH:mm",Locale.getDefault()).format(new Date()),width/2f+shift,height*.24f+shift,paint);
             paint.setTextSize(width*.038f);
-            c.drawText(new SimpleDateFormat("EEE, d MMM",Locale.getDefault()).format(new Date())+"  ·  "+bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)+"%",width/2f+shift,height*.29f+shift,paint);c.restore();
+            c.drawText(new SimpleDateFormat("EEE, d MMM",getResources().getConfiguration().getLocales().get(0)).format(new Date())+"  ·  "+bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)+"%",width/2f+shift,height*.29f+shift,paint);c.restore();
         }
     }
 }

@@ -102,9 +102,9 @@ final class EnergyStats {
             if(coarse)coarseMs+=duration*fraction;
         }
         double rate(){return ms>=(coarseMs>0?HOUR:15*60000L)?pct*HOUR/ms:Double.NaN;}
-        String rateText(){double r=rate();return Double.isFinite(r)?String.format(Locale.getDefault(),"%.2f %%/h%s",r,coarseMs>0?" (z % baterii)":""):"—";}
+        String rateText(Context c){double r=rate();return Double.isFinite(r)?String.format(c.getResources().getConfiguration().getLocales().get(0),"%.2f %%/h%s",r,coarseMs>0?c.getString(R.string.coarse):""):"—";}
         String duration(){long m=(long)(ms/60000);return String.format(Locale.getDefault(),"%d h %02d min",m/60,m%60);}
-        String line(){return rateText()+"  ·  "+duration();}
+        String line(Context c){return rateText(c)+"  ·  "+duration();}
     }
     static final class Report {
         final Totals active=new Totals();
@@ -141,29 +141,29 @@ final class EnergyStats {
         }
         return r;
     }
-    static String describe(Report r){
-        Totals a=r.active;Locale l=Locale.getDefault();
-        StringBuilder s=new StringBuilder("AoD aktywne: ").append(a.rateText()).append("\nCzas pomiaru: ").append(a.duration());
-        s.append("\nŚredni pobór mocy: ").append(a.powerMs>0?String.format(l,"%.3f W",a.mwh*HOUR/a.powerMs/1000):"—");
-        s.append("\nŚredni pobór prądu: ").append(a.chargeMs>0?String.format(l,"%.0f mA",a.mah*HOUR/a.chargeMs):"—");
-        s.append("\nZużyty ładunek: ").append(a.chargeMs>0?String.format(l,"%.1f mAh",a.mah):"—");
-        if(a.chargeMs>0&&a.chargeMs<a.ms-1000)s.append(" (częściowy pomiar)");
-        s.append("\nOstatni odczyt prądu AoD: ").append(Double.isFinite(r.current)?String.format(l,"%.0f mA (%s)",r.current,new SimpleDateFormat("dd.MM HH:mm",l).format(new Date(r.currentAt))):"—");
-        s.append("\n\nWygaszone AoD (ekran wyłączony):");
-        String[] keys={"pocket","desk","face-down","night","battery"}, labels={"Kieszeń","Biurko","Ekranem do dołu","Noc","Niski poziom baterii"};
-        for(int i=0;i<keys.length;i++){Totals t=r.modes.get(keys[i]);s.append("\n").append(labels[i]).append(": ").append(t==null?"—":t.line());}
-        s.append("\n\nWedług mnożnika jasności AoD:");
-        if(r.factors.isEmpty())s.append("\nBrak danych");
-        for(Map.Entry<Integer,Totals> e:r.factors.entrySet())s.append("\n").append(e.getKey()).append("%: ").append(e.getValue().line());
+    static String describe(Context c,Report r){
+        Totals a=r.active;Locale l=c.getResources().getConfiguration().getLocales().get(0);
+        StringBuilder s=new StringBuilder(c.getString(R.string.active_aod)).append(a.rateText(c)).append("\n"+c.getString(R.string.measure_time)).append(a.duration());
+        s.append("\n"+c.getString(R.string.avg_power)).append(a.powerMs>0?String.format(l,"%.3f W",a.mwh*HOUR/a.powerMs/1000):"—");
+        s.append("\n"+c.getString(R.string.avg_current)).append(a.chargeMs>0?String.format(l,"%.0f mA",a.mah*HOUR/a.chargeMs):"—");
+        s.append("\n"+c.getString(R.string.used_charge)).append(a.chargeMs>0?String.format(l,"%.1f mAh",a.mah):"—");
+        if(a.chargeMs>0&&a.chargeMs<a.ms-1000)s.append(c.getString(R.string.partial_measure));
+        s.append("\n"+c.getString(R.string.last_current)).append(Double.isFinite(r.current)?String.format(l,"%.0f mA (%s)",r.current,new SimpleDateFormat("dd.MM HH:mm",l).format(new Date(r.currentAt))):"—");
+        s.append("\n\n"+c.getString(R.string.paused_aod));
+        String[] keys={"pocket","desk","face-down","night","battery"}, labels={c.getString(R.string.pocket),c.getString(R.string.desk),c.getString(R.string.face_down),c.getString(R.string.night),c.getString(R.string.low_battery)};
+        for(int i=0;i<keys.length;i++){Totals t=r.modes.get(keys[i]);s.append("\n").append(labels[i]).append(": ").append(t==null?"—":t.line(c));}
+        s.append("\n\n"+c.getString(R.string.by_factor));
+        if(r.factors.isEmpty())s.append("\n"+c.getString(R.string.no_data));
+        for(Map.Entry<Integer,Totals> e:r.factors.entrySet())s.append("\n").append(e.getKey()).append("%: ").append(e.getValue().line(c));
         return s.toString();
     }
     static final class HistoryView extends View {
         private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
         private Totals[] bins=new Totals[0];
-        HistoryView(Context c){super(c);setContentDescription("Historia zużycia baterii przez telefon podczas aktywnego AoD");}
+        HistoryView(Context c){super(c);setContentDescription(c.getString(R.string.history_accessibility));}
         void setReport(Report r){
-            bins=r.history;StringBuilder desc=new StringBuilder("Historia AoD, od najstarszego przedziału: ");
-            for(Totals t:bins)desc.append(t.rateText()).append("; ");
+            bins=r.history;StringBuilder desc=new StringBuilder(getContext().getString(R.string.history_description));
+            for(Totals t:bins)desc.append(t.rateText(getContext())).append("; ");
             setContentDescription(desc.toString());invalidate();
         }
         @Override protected void onDraw(Canvas c){
@@ -174,9 +174,9 @@ final class EnergyStats {
             for(Totals t:bins){double rate=t.rate();if(Double.isFinite(rate)){has=true;max=Math.max(max,Math.abs(rate));}}
             float mid=(top+bottom)/2;
             p.setColor(0xff9e9e9e);p.setTextSize(10*density);
-            c.drawText(String.format(Locale.getDefault(),"%.1f",max),0,top+4*density,p);
+            c.drawText(String.format(getContext().getResources().getConfiguration().getLocales().get(0),"%.1f",max),0,top+4*density,p);
             c.drawText("0",0,mid+4*density,p);
-            c.drawText(String.format(Locale.getDefault(),"−%.1f",max),0,bottom,p);
+            c.drawText(String.format(getContext().getResources().getConfiguration().getLocales().get(0),"−%.1f",max),0,bottom,p);
             c.drawLine(left,mid,right,mid,p);
             float w=(right-left)/bins.length;
             for(int i=0;i<bins.length;i++){
@@ -184,9 +184,9 @@ final class EnergyStats {
                 float y=mid-(float)(rate/max)*(bottom-top)/2;
                 p.setColor(0xff80cbc4);c.drawRect(left+i*w+1,Math.min(mid,y),left+(i+1)*w-1,Math.max(mid,y)+1,p);
             }
-            p.setColor(0xffbdbdbd);c.drawText(bins.length==24?"−24 h":"−7 dni",left,getHeight()-5*density,p);
-            p.setTextAlign(Paint.Align.RIGHT);c.drawText("teraz",right,getHeight()-5*density,p);p.setTextAlign(Paint.Align.LEFT);
-            if(!has)c.drawText("Za mało danych",left+8*density,top+16*density,p);
+            p.setColor(0xffbdbdbd);c.drawText(bins.length==24?"−24 h":getContext().getString(R.string.minus_7d),left,getHeight()-5*density,p);
+            p.setTextAlign(Paint.Align.RIGHT);c.drawText(getContext().getString(R.string.now),right,getHeight()-5*density,p);p.setTextAlign(Paint.Align.LEFT);
+            if(!has)c.drawText(getContext().getString(R.string.insufficient_data),left+8*density,top+16*density,p);
         }
     }
 }

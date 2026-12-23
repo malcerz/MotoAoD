@@ -26,14 +26,14 @@ final class NativePanel {
     private final Shizuku.OnRequestPermissionResultListener perm=(code,result)->{if(code==51){refresh();if(result==PackageManager.PERMISSION_GRANTED)connect();}};
     NativePanel(Activity a,LinearLayout root,boolean restoreOnly){
         this.a=a;this.root=root;p=a.getSharedPreferences("native_aod",0);
-        label(restoreOnly?"Przywrócenie ustawień z poprzednich wersji":"TEST 1: natywne AoD / Shizuku");
-        status=label("Shizuku: sprawdzanie");output=label("");
-        button("Połącz z Shizuku / zezwól",this::connect);
-        if(!restoreOnly){button("Odczytaj rozszerzoną diagnostykę",()->run("read"));
-        button("Diagnostyka za 8 s – zablokuj ekran",()->run("delayed"));
-        button("Włącz eksperymentalnie natywne AoD",()->confirm(true));}
-        button("Przywróć ustawienia sprzed testu",()->confirm(false));
-        button("Kopiuj wynik Shizuku",()->((android.content.ClipboardManager)a.getSystemService(Context.CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("MotoAoD native",output.getText())));
+        label(restoreOnly?a.getString(R.string.restore_previous):a.getString(R.string.native_test));
+        status=label(a.getString(R.string.shizuku_checking));output=label("");
+        button(a.getString(R.string.connect_shizuku),this::connect);
+        if(!restoreOnly){button(a.getString(R.string.read_diag),()->run("read"));
+        button(a.getString(R.string.delayed_diag),()->run("delayed"));
+        button(a.getString(R.string.enable_native),()->confirm(true));}
+        button(a.getString(R.string.restore_test),()->confirm(false));
+        button(a.getString(R.string.copy_shizuku),()->((android.content.ClipboardManager)a.getSystemService(Context.CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("MotoAoD native",output.getText())));
         Shizuku.addBinderReceivedListenerSticky(received);
         Shizuku.addBinderDeadListener(dead);
         Shizuku.addRequestPermissionResultListener(perm);
@@ -44,28 +44,28 @@ final class NativePanel {
     private void refresh(){a.runOnUiThread(()->{
         if(closed)return;
         try{
-            String s=!Shizuku.pingBinder()?"nieaktywny":Shizuku.checkSelfPermission()!=PackageManager.PERMISSION_GRANTED?"brak zgody":remote==null?"zgoda, połącz usługę":"połączony, UID "+Shizuku.getUid();
-            status.setText("Shizuku: "+s+(p.contains("backup")?" · zapisano kopię ustawień":""));
+            String s=!Shizuku.pingBinder()?a.getString(R.string.inactive):Shizuku.checkSelfPermission()!=PackageManager.PERMISSION_GRANTED?a.getString(R.string.no_permission):remote==null?a.getString(R.string.connect_service):a.getString(R.string.connected_uid)+Shizuku.getUid();
+            status.setText("Shizuku: "+s+(p.contains("backup")?a.getString(R.string.backup_saved):""));
         }catch(Exception e){status.setText("Shizuku: "+e.getMessage());}
     });}
     private void connect(){
         try{
-            if(!Shizuku.pingBinder()){output.setText("Uruchom Shizuku (ADB / debugowanie bezprzewodowe).");return;}
-            if(Shizuku.isPreV11()){output.setText("Potrzebny Shizuku 11 lub nowszy.");return;}
+            if(!Shizuku.pingBinder()){output.setText(a.getString(R.string.start_shizuku_adb));return;}
+            if(Shizuku.isPreV11()){output.setText(a.getString(R.string.shizuku_version));return;}
             if(Shizuku.checkSelfPermission()!=PackageManager.PERMISSION_GRANTED){Shizuku.requestPermission(51);return;}
-            if(Shizuku.getUid()!=2000){output.setText("Ten test jest przeznaczony dla Shizuku w trybie ADB (UID 2000).");return;}
+            if(Shizuku.getUid()!=2000){output.setText(a.getString(R.string.shizuku_adb_only));return;}
             if(!bound){Shizuku.bindUserService(args,connection);bound=true;}refresh();
         }catch(Exception e){output.setText(e.toString());}
     }
     private void confirm(boolean enable){
-        new AlertDialog.Builder(a).setTitle(enable?"Eksperyment z natywnym AoD":"Przywrócenie ustawień")
-            .setMessage(enable?"Zapiszemy oryginalne wartości doze_enabled i doze_always_on oraz ustawimy je na 1. Motorola może je ignorować. Po teście użyj Przywróć. Nie zmieniamy blokady ani zabezpieczeń.":"Przywrócić dokładne wartości zapisane przed testem?")
-            .setNegativeButton("Anuluj",null).setPositiveButton("Potwierdź",(d,w)->run(enable?"enable":"restore")).show();
+        new AlertDialog.Builder(a).setTitle(enable?a.getString(R.string.native_experiment):a.getString(R.string.restore_settings))
+            .setMessage(enable?a.getString(R.string.experiment_message):a.getString(R.string.restore_question))
+            .setNegativeButton(a.getString(R.string.cancel),null).setPositiveButton(a.getString(R.string.confirm),(d,w)->run(enable?"enable":"restore")).show();
     }
     private void run(String op){
         final INativeAod r=remote;
-        if(r==null){output.setText("Najpierw połącz Shizuku.");return;}
-        if(busy)return;busy=true;output.setText("delayed".equals(op)?"Zablokuj ekran teraz. Po odczekaniu co najmniej 30 s odblokuj i skopiuj wynik.":"Wykonywanie testu…");
+        if(r==null){output.setText(a.getString(R.string.connect_first));return;}
+        if(busy)return;busy=true;output.setText("delayed".equals(op)?a.getString(R.string.delayed_message):a.getString(R.string.testing));
         worker.execute(()->{
             String s;
             try{
@@ -79,11 +79,11 @@ final class NativePanel {
                     String before=r.readSettings();
                     JSONObject j=new JSONObject(before);
                     String x=j.getString("doze_enabled"),y=j.getString("doze_always_on");
-                    if(!x.matches("0|1|null")||!y.matches("0|1|null"))throw new IllegalStateException("Unsupported initial settings");
-                    if(!p.contains("backup")&&!p.edit().putString("backup",before).commit())throw new IllegalStateException("Nie zapisano kopii");
-                    s=r.writeSettings("1","1")+"\nZablokuj ekran i sprawdź zachowanie. Po teście przywróć ustawienia.";
+                    if(!x.matches("0|1|null")||!y.matches("0|1|null"))throw new IllegalStateException(a.getString(R.string.unsupported_initial));
+                    if(!p.contains("backup")&&!p.edit().putString("backup",before).commit())throw new IllegalStateException(a.getString(R.string.backup_failed));
+                    s=r.writeSettings("1","1")+"\n"+a.getString(R.string.after_test);
                 }else{
-                    if(!p.contains("backup"))throw new IllegalStateException("Brak zapisanej kopii");
+                    if(!p.contains("backup"))throw new IllegalStateException(a.getString(R.string.no_backup));
                     JSONObject j=new JSONObject(p.getString("backup",""));
                     String result=r.writeSettings(j.getString("doze_enabled"),j.getString("doze_always_on"));
                     if(!result.startsWith("ERROR"))p.edit().remove("backup").commit();
